@@ -480,12 +480,18 @@ def test_admin_metrics_auth_and_response(
         return sample_metrics
 
     monkeypatch.setattr(main_mod, "get_observability_metrics", _fake_metrics)
+    monkeypatch.setattr(main_mod, "get_recent_product_clicks", lambda days=14: [])
     resp_ok = api_client.get(
         "/api/admin/metrics?days=7",
         headers={"X-Admin-Key": "super-admin-secret"},
     )
     assert resp_ok.status_code == 200
-    assert resp_ok.json() == sample_metrics
+    body = resp_ok.json()
+    for key, value in sample_metrics.items():
+        assert body[key] == value
+    assert "affiliate_ctr" in body
+    assert body["affiliate_ctr"]["total_analyses"] == 40
+    assert body["affiliate_ctr"]["total_clicks"] == 0
     assert captured_days == [7]
 
     # CLEANUP_SECRET fallback when ADMIN_SECRET is unset

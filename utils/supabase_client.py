@@ -284,3 +284,28 @@ def get_observability_metrics(days: int = 14) -> dict[str, Any]:
             metrics[key] = []
 
     return metrics
+
+
+def get_recent_product_clicks(days: int = 14, limit: int = 5000) -> list[dict[str, Any]]:
+    """최근 N일간 제품 클릭 이벤트 조회 (Admin CTR 분석용).
+
+    Supabase 미설정 또는 조회 실패 시 경고 로그를 남기고 빈 리스트를 반환한다.
+    """
+    client = get_client()
+    if not client:
+        return []
+    safe_days = max(1, min(int(days), 90))
+    safe_limit = max(1, min(int(limit), 10000))
+    try:
+        since = (datetime.now(UTC) - timedelta(days=safe_days)).isoformat()
+        resp = (
+            client.table("product_clicks")
+            .select("analysis_id, season_type, gender, product_brand, product_name, product_category, clicked_at")
+            .gte("clicked_at", since)
+            .limit(safe_limit)
+            .execute()
+        )
+        return list(resp.data or [])
+    except Exception as exc:
+        logger.warning("supabase_recent_product_clicks_failed", extra={"error": str(exc)})
+        return []
