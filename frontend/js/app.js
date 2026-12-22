@@ -203,6 +203,7 @@ function trackClick(brand, name, category, price) {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+            analysis_id: r?.share_id || r?.id || null,
             season_type: season,
             gender: (document.getElementById("prof-gender") || {}).value || "",
             brand, name, category,
@@ -230,8 +231,9 @@ function initKakao() {
 
 // ─── Share URL ───
 function getShareUrl() {
-    if (analysisResult && analysisResult.share_id) {
-        return `${location.origin}?share=${analysisResult.share_id}`;
+    const shareId = analysisResult?.share_id || analysisResult?.id;
+    if (shareId) {
+        return `${location.origin}?share=${shareId}`;
     }
     return location.origin;
 }
@@ -340,6 +342,15 @@ function handleShare(type) {
 
     closeShareModal();
     gEvent("share", { type, season_type: r.season_type });
+    fetch("/api/track-share", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+            analysis_id: r?.share_id || r?.id || null,
+            channel: type,
+            season_type: r.season_type || "",
+        }),
+    }).catch(() => {});
 }
 
 // ─── Shared URL Load ───
@@ -352,6 +363,7 @@ async function checkSharedUrl() {
         const resp = await fetch(`/api/share/${shareId}`);
         if (!resp.ok) return;
         analysisResult = await resp.json();
+        analysisResult.share_id = analysisResult.share_id || analysisResult.id;
         renderResults();
         // 공유 결과는 업로드 섹션 숨기기
         $("#upload-section").classList.add("hidden");
@@ -428,6 +440,8 @@ async function runAnalysis() {
 
     const form = new FormData();
     form.append("file", selectedFile);
+    const genderVal = (document.getElementById("prof-gender") || {}).value || "";
+    if (genderVal) form.append("gender", genderVal);
     try {
         const resp = await fetch("/api/analyze", { method: "POST", body: form });
         if (!resp.ok) { const err = await resp.json(); throw new Error(err.detail || "분석 중 오류가 발생했습니다."); }
@@ -540,6 +554,18 @@ function renderResults() {
             }).join("")}
         </div>` : "";
 
+    const iq = r.image_quality;
+    const escHtml = (str) => String(str || "").replace(/[&<>"']/g, (m) => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+    }[m]));
+    const qualityBanner = (iq && Array.isArray(iq.warnings) && iq.warnings.length > 0) ? `
+        <div class="quality-guidance-badge" style="margin-top:0.8rem;padding:0.65rem 0.85rem;border-radius:10px;background:#FFF8E1;border:1px solid #FFE082;font-size:0.78rem;color:#6D4C00;">
+            <div style="font-weight:700;margin-bottom:0.25rem;">📷 촬영 환경 가이드 (참고용)</div>
+            <ul style="margin:0;padding-left:1.1rem;line-height:1.45;">
+                ${iq.warnings.map((w, idx) => `<li>${escHtml(w)}${iq.tips && iq.tips[idx] ? ` <span style="color:#8D6E63;">— ${escHtml(iq.tips[idx])}</span>` : ""}</li>`).join("")}
+            </ul>
+        </div>` : "";
+
     $("#result-header").innerHTML = `
         <div class="result-header-with-face">
             ${faceImg}
@@ -558,6 +584,7 @@ function renderResults() {
                     <div class="conf-bar"><div class="conf-fill ${confCls}" style="width:${conf}%"></div></div>
                 </div>
                 ${rateChart}
+                ${qualityBanner}
                 ${conclusion ? `<div class="conclusion-box"><strong>한 줄 결론</strong> ${conclusion}</div>` : ""}
             </div>
         </div>`;

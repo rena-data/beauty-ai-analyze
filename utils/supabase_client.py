@@ -1,12 +1,21 @@
-"""Supabase 클라이언트 - 분석 통계 저장 + 제품 클릭 추적"""
+"""Supabase 클라이언트 - 분석 통계, 관측성 로그, 전환 퍼널 추적, 리포트 스토리지."""
+
+from __future__ import annotations
 
 import os
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
 from supabase import create_client
 
-_client = None
+from utils.logger import get_logger
+
+logger = get_logger("beauty_ai.supabase")
+
+_client: Any = None
 
 
-def get_client():
+def get_client() -> Any:
     global _client
     if _client is None:
         url = os.getenv("SUPABASE_URL")
@@ -16,8 +25,12 @@ def get_client():
     return _client
 
 
-def save_analysis(result: dict, gender: str = ""):
-    """분석 결과를 DB에 저장, 생성된 ID 반환"""
+def is_configured() -> bool:
+    return bool(os.getenv("SUPABASE_URL") and os.getenv("SUPABASE_KEY"))
+
+
+def save_analysis(result: dict[str, Any], gender: str = "") -> str | None:
+    """분석 결과를 DB에 저장, 생성된 ID 반환."""
     client = get_client()
     if not client:
         return None
@@ -39,13 +52,13 @@ def save_analysis(result: dict, gender: str = ""):
         resp = client.table("analyses").insert(row).execute()
         if resp.data:
             return resp.data[0]["id"]
-    except Exception:
-        pass
+    except Exception as exc:
+        logger.warning("supabase_save_analysis_failed", extra={"error": str(exc)})
     return None
 
 
-def get_analysis(analysis_id: str) -> dict | None:
-    """ID로 분석 결과 조회 (공유 URL용)"""
+def get_analysis(analysis_id: str) -> dict[str, Any] | None:
+    """ID로 분석 결과 조회 (공유 URL용)."""
     client = get_client()
     if not client:
         return None
@@ -53,34 +66,39 @@ def get_analysis(analysis_id: str) -> dict | None:
         resp = client.table("analyses").select("*").eq("id", analysis_id).execute()
         if resp.data:
             return resp.data[0]
-    except Exception:
-        pass
+    except Exception as exc:
+        logger.warning(
+            "supabase_get_analysis_failed",
+            extra={"analysis_id": analysis_id, "error": str(exc)},
+        )
     return None
 
 
 def upload_report_image(analysis_id: str, image_bytes: bytes) -> str | None:
-    """리포트 이미지를 Supabase Storage에 업로드, 공개 URL 반환"""
+    """리포트 이미지를 Supabase Storage에 업로드, 공개 URL 반환."""
     client = get_client()
     if not client:
         return None
     try:
         path = f"reports/{analysis_id}.png"
         client.storage.from_("report-images").upload(
-            path, image_bytes,
-            file_options={"content-type": "image/png", "upsert": "true"}
+            path,
+            image_bytes,
+            file_options={"content-type": "image/png", "upsert": "true"},
         )
         res = client.storage.from_("report-images").get_public_url(path)
-        # analyses 테이블에 이미지 URL 저장
-        client.table("analyses").update(
-            {"report_image_url": res}
-        ).eq("id", analysis_id).execute()
+        client.table("analyses").update({"report_image_url": res}).eq("id", analysis_id).execute()
         return res
-    except Exception:
+    except Exception as exc:
+        logger.warning(
+            "supabase_upload_report_image_failed",
+            extra={"analysis_id": analysis_id, "error": str(exc)},
+        )
         return None
 
 
 def get_report_image_url(analysis_id: str) -> str | None:
-    """분석 ID로 리포트 이미지 URL 조회"""
+    """분석 ID로 리포트 이미지 URL 조회."""
     client = get_client()
     if not client:
         return None
@@ -88,22 +106,28 @@ def get_report_image_url(analysis_id: str) -> str | None:
         resp = client.table("analyses").select("report_image_url").eq("id", analysis_id).execute()
         if resp.data and resp.data[0].get("report_image_url"):
             return resp.data[0]["report_image_url"]
-    except Exception:
-        pass
+    except Exception as exc:
+        logger.warning(
+            "supabase_get_report_image_url_failed",
+            extra={"analysis_id": analysis_id, "error": str(exc)},
+        )
     return None
 
 
 def cleanup_old_report_images(days: int = 30) -> int:
-    """N일 이상 지난 리포트 이미지를 Storage에서 삭제하고 URL을 null로 초기화"""
+    """N일 이상 지난 리포트 이미지를 Storage에서 삭제하고 URL을 null로 초기화."""
     client = get_client()
     if not client:
         return 0
     try:
-        from datetime import datetime, timedelta
-        cutoff = (datetime.utcnow() - timedelta(days=days)).isoformat()
-        resp = client.table("analyses").select("id, report_image_url").lt(
-            "created_at", cutoff
-        ).not_.is_("report_image_url", "null").execute()
+        cutoff = (datetime.now(UTC) - timedelta(days=days)).isoformat()
+        resp = (
+            client.table("analyses")
+            .select("id, report_image_url")
+            .lt("created_at", cutoff)
+            .not_.is_("report_image_url", "null")
+            .execute()
+        )
 
         if not resp.data:
             return 0
@@ -113,29 +137,112 @@ def cleanup_old_report_images(days: int = 30) -> int:
             path = f"reports/{row['id']}.png"
             try:
                 client.storage.from_("report-images").remove([path])
-            except Exception:
-                pass
-            client.table("analyses").update(
-                {"report_image_url": None}
-            ).eq("id", row["id"]).execute()
+            except Exception as exc:
+                logger.warning(
+                    "supabase_storage_remove_failed",
+                    extra={"path": path, "error": str(exc)},
+                )
+            client.table("analyses").update({"report_image_url": None}).eq("id", row["id"]).execute()
             deleted += 1
         return deleted
-    except Exception:
+    except Exception as exc:
+        logger.warning("supabase_cleanup_old_reports_failed", extra={"error": str(exc)})
         return 0
 
 
-def track_product_click(season_type: str, gender: str, brand: str, name: str, category: str = ""):
-    """제품 클릭 추적"""
+def track_product_click(
+    season_type: str,
+    gender: str,
+    brand: str,
+    name: str,
+    category: str = "",
+    analysis_id: str | None = None,
+) -> bool:
+    """제품 클릭 추적 (전환 퍼널 연결용 analysis_id 포함)."""
     client = get_client()
     if not client:
-        return
+        return False
     try:
-        client.table("product_clicks").insert({
+        row: dict[str, Any] = {
             "season_type": season_type,
             "gender": gender,
             "product_brand": brand,
             "product_name": name,
             "product_category": category,
-        }).execute()
-    except Exception:
-        pass
+        }
+        if analysis_id:
+            row["analysis_id"] = analysis_id
+        client.table("product_clicks").insert(row).execute()
+        return True
+    except Exception as exc:
+        logger.warning("supabase_track_product_click_failed", extra={"error": str(exc)})
+        return False
+
+
+def track_share_event(
+    analysis_id: str | None,
+    channel: str,
+    season_type: str = "",
+) -> bool:
+    """SNS 공유 이벤트 추적."""
+    client = get_client()
+    if not client:
+        return False
+    try:
+        row: dict[str, Any] = {
+            "channel": channel,
+            "season_type": season_type,
+        }
+        if analysis_id:
+            row["analysis_id"] = analysis_id
+        client.table("share_events").insert(row).execute()
+        return True
+    except Exception as exc:
+        logger.warning("supabase_track_share_event_failed", extra={"error": str(exc)})
+        return False
+
+
+def log_ai_call(metrics: dict[str, Any]) -> bool:
+    """AI 호출 관측성 로그 기록 (BackgroundTasks 비동기 실행용)."""
+    client = get_client()
+    if not client:
+        return False
+    try:
+        row = {
+            "endpoint": metrics.get("endpoint", "unknown"),
+            "model_used": metrics.get("model_used"),
+            "model_index": metrics.get("model_index", -1),
+            "key_slot": metrics.get("key_slot", 0),
+            "attempts": metrics.get("attempts", 0),
+            "latency_ms": metrics.get("latency_ms", 0),
+            "status": metrics.get("status", "error"),
+            "error_type": metrics.get("error_type"),
+        }
+        client.table("ai_call_logs").insert(row).execute()
+        return True
+    except Exception as exc:
+        logger.warning("supabase_log_ai_call_failed", extra={"error": str(exc)})
+        return False
+
+
+def get_today_analysis_count() -> int | None:
+    """UTC 기준 오늘 누적 분석 건수 조회 (선택적 일일 한도 훅용)."""
+    client = get_client()
+    if not client:
+        return None
+    try:
+        today_start = datetime.now(UTC).replace(
+            hour=0, minute=0, second=0, microsecond=0
+        ).isoformat()
+        resp = (
+            client.table("analyses")
+            .select("id", count="exact")
+            .gte("created_at", today_start)
+            .execute()
+        )
+        if getattr(resp, "count", None) is not None:
+            return int(resp.count)
+        return len(resp.data or [])
+    except Exception as exc:
+        logger.warning("supabase_today_count_failed", extra={"error": str(exc)})
+        return None
