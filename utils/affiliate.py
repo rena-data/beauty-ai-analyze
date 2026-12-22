@@ -11,6 +11,12 @@ ALLOWED_SCHEMES = frozenset({"http", "https"})
 COUPANG_PARTNER_BASE_URL = "https://link.coupang.com/re/AFFSDP"
 
 
+def is_coupang_host(hostname: str | None) -> bool:
+    """Return True only when ``hostname`` is coupang.com or one of its subdomains."""
+    host = (hostname or "").strip().lower().rstrip(".")
+    return host == "coupang.com" or host.endswith(".coupang.com")
+
+
 def build_affiliate_url(
     base_url: str,
     *,
@@ -66,7 +72,7 @@ def build_affiliate_url(
     resolved_partner_id = (
         partner_id if partner_id is not None else os.getenv("COUPANG_PARTNER_ID", "")
     ).strip()
-    if not resolved_partner_id:
+    if not resolved_partner_id or not is_coupang_host(parts.hostname):
         return utm_url
 
     partner_query = urlencode(

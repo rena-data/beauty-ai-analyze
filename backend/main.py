@@ -12,6 +12,7 @@ import os
 import random
 import sys
 import uuid
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -39,6 +40,7 @@ from analyzer.gemini_client import (  # noqa: E402
 )
 from analyzer.schemas import VALID_SEASONS  # noqa: E402
 from utils.affiliate import (  # noqa: E402
+    COUPANG_PARTNER_BASE_URL,
     build_affiliate_url,
     enrich_product_catalog,
     summarize_click_ctr,
@@ -474,7 +476,7 @@ async def get_affiliate_link(
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     return {
         "url": affiliate_url,
-        "partner_enabled": bool((os.getenv("COUPANG_PARTNER_ID") or "").strip()),
+        "partner_enabled": affiliate_url.startswith(COUPANG_PARTNER_BASE_URL + "?"),
     }
 
 
@@ -573,6 +575,25 @@ async def admin_page():
     return FileResponse(str(admin_html))
 
 
+def _sum_analyses_in_window(funnel_rows: list[Any], days: int) -> int:
+    """클릭 조회 윈도우(최근 N일 UTC)와 동일한 날짜 범위의 분석 건수만 합산."""
+    cutoff_date = (datetime.now(UTC) - timedelta(days=days)).date()
+    total = 0
+    for row in funnel_rows:
+        if not isinstance(row, dict):
+            continue
+        raw_date = row.get("date")
+        if not raw_date:
+            continue
+        try:
+            row_date = date.fromisoformat(str(raw_date)[:10])
+        except ValueError:
+            continue
+        if row_date >= cutoff_date:
+            total += int(row.get("analyses_count") or 0)
+    return total
+
+
 @app.get("/api/admin/metrics")
 async def api_admin_metrics(
     request: Request,
@@ -587,7 +608,7 @@ async def api_admin_metrics(
     result = dict(metrics)
     if "affiliate_ctr" not in result:
         funnel_rows = result.get("conversion_funnel") or []
-        total_analyses = sum(int(row.get("analyses_count") or 0) for row in funnel_rows if isinstance(row, dict))
+        total_analyses = _sum_analyses_in_window(funnel_rows, safe_days)
         click_rows: list[dict[str, Any]] = []
         if result.get("configured"):
             click_rows = await asyncio.to_thread(get_recent_product_clicks, safe_days)

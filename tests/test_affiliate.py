@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+from datetime import UTC, datetime, timedelta
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
@@ -12,6 +14,7 @@ from utils.affiliate import (
     COUPANG_PARTNER_BASE_URL,
     build_affiliate_url,
     enrich_product_catalog,
+    is_coupang_host,
     summarize_click_ctr,
 )
 
@@ -97,6 +100,36 @@ def test_build_affiliate_url_wraps_with_coupang_partner_id_from_env_or_arg(
     # Explicit empty partner_id disables wrapping even if env var is set
     direct = build_affiliate_url(base, partner_id="")
     assert direct.startswith("https://www.coupang.com/vp/products/12345?")
+
+
+@pytest.mark.parametrize(
+    ("url", "expected_wrapped"),
+    [
+        ("https://coupang.com/vp/products/1", True),
+        ("https://www.coupang.com/vp/products/1", True),
+        ("https://m.coupang.com/vm/products/1", True),
+        ("https://link.coupang.com/a/abc123", True),
+        ("https://www.oliveyoung.co.kr/store/search/getSearchMain.do?query=tint", False),
+        ("https://www.musinsa.com/search/goods?keyword=knit", False),
+        ("https://evilcoupang.com/vp/products/1", False),
+        ("https://coupang.com.evil.example/vp/products/1", False),
+    ],
+)
+def test_build_affiliate_url_only_wraps_coupang_domains(
+    monkeypatch: pytest.MonkeyPatch,
+    url: str,
+    expected_wrapped: bool,
+) -> None:
+    monkeypatch.setenv("COUPANG_PARTNER_ID", "AF9876543")
+    result = build_affiliate_url(url, campaign="spring_warm")
+    assert is_coupang_host(urlsplit(url).hostname) is expected_wrapped
+    if expected_wrapped:
+        assert result.startswith(COUPANG_PARTNER_BASE_URL + "?")
+    else:
+        assert urlsplit(result).netloc == urlsplit(url).netloc
+        params = parse_qs(urlsplit(result).query)
+        assert params["utm_source"] == ["beauty_ai"]
+        assert params["utm_campaign"] == ["spring_warm"]
 
 
 def test_enrich_product_catalog_sanitizes_unsafe_links_and_preserves_structure(
@@ -207,7 +240,7 @@ def test_api_affiliate_link_endpoint(
     bad = api_client.get("/api/affiliate/link", params={"url": "javascript:alert(1)"})
     assert bad.status_code == 400
 
-    # With COUPANG_PARTNER_ID enabled
+    # With COUPANG_PARTNER_ID enabled: Coupang URL is wrapped, Olive Young stays direct
     monkeypatch.setenv("COUPANG_PARTNER_ID", "AF001122")
     wrapped = api_client.get(
         "/api/affiliate/link",
@@ -216,6 +249,14 @@ def test_api_affiliate_link_endpoint(
     assert wrapped.status_code == 200
     assert wrapped.json()["partner_enabled"] is True
     assert wrapped.json()["url"].startswith(COUPANG_PARTNER_BASE_URL + "?")
+
+    olive = api_client.get(
+        "/api/affiliate/link",
+        params={"url": "https://www.oliveyoung.co.kr/store/search/getSearchMain.do?query=tint"},
+    )
+    assert olive.status_code == 200
+    assert olive.json()["partner_enabled"] is False
+    assert olive.json()["url"].startswith("https://www.oliveyoung.co.kr/")
 
 
 def test_api_products_enriches_buy_urls_with_utm(
@@ -261,7 +302,9 @@ def test_api_admin_metrics_includes_affiliate_ctr_and_handles_offline_supabase(
     assert offline_body["affiliate_ctr"]["ctr_pct"] == 0.0
     assert offline_body["affiliate_ctr"]["top_products"] == []
 
-    # 2) Configured Supabase with click rows
+    # 2) Configured Supabase with click rows + out-of-window funnel row excluded from denominator
+    today_str = datetime.now(UTC).date().isoformat()
+    stale_str = (datetime.now(UTC) - timedelta(days=30)).date().isoformat()
     monkeypatch.setattr(
         main_mod,
         "get_observability_metrics",
@@ -270,7 +313,10 @@ def test_api_admin_metrics_includes_affiliate_ctr_and_handles_offline_supabase(
             "days": days,
             "daily_health": [],
             "model_stats": [],
-            "conversion_funnel": [{"date": "2026-12-22", "analyses_count": 10}],
+            "conversion_funnel": [
+                {"date": today_str, "analyses_count": 10},
+                {"date": stale_str, "analyses_count": 90},
+            ],
         },
     )
     monkeypatch.setattr(
@@ -317,8 +363,9 @@ def test_admin_html_contains_affiliate_ctr_section_without_innerhtml(api_client:
     assert "innerHTML" not in body
 
 
-def test_get_recent_product_clicks_handles_unconfigured_success_and_error(
+def test_get_recent_product_clicks_paginates_and_handles_errors(
     monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     from types import SimpleNamespace
 
@@ -328,11 +375,19 @@ def test_get_recent_product_clicks_handles_unconfigured_success_and_error(
     monkeypatch.setattr(sb, "get_client", lambda: None)
     assert sb.get_recent_product_clicks(days=7) == []
 
-    # Success
+    # Paginated query across 3 pages (page_size=2, 5 total rows)
+    all_rows = [
+        {"id": idx, "product_brand": "롬앤", "product_name": f"틴트 {idx}", "product_category": "lip"}
+        for idx in range(1, 6)
+    ]
+    requested_ranges: list[tuple[int, int]] = []
+
     class _Query:
-        def __init__(self, data: list[dict] | None = None, fail: bool = False) -> None:
-            self._data = data or []
+        def __init__(self, rows: list[dict], fail: bool = False) -> None:
+            self._rows = rows
             self._fail = fail
+            self._start = 0
+            self._end = len(rows) - 1
 
         def select(self, *_args, **_kwargs):
             return self
@@ -340,26 +395,44 @@ def test_get_recent_product_clicks_handles_unconfigured_success_and_error(
         def gte(self, *_args, **_kwargs):
             return self
 
-        def limit(self, *_args, **_kwargs):
+        def order(self, *_args, **_kwargs):
+            return self
+
+        def range(self, start: int, end: int):
+            self._start = start
+            self._end = end
+            requested_ranges.append((start, end))
             return self
 
         def execute(self):
             if self._fail:
                 raise RuntimeError("db error")
-            return SimpleNamespace(data=self._data)
+            return SimpleNamespace(data=self._rows[self._start : self._end + 1])
 
     class _Client:
-        def __init__(self, data: list[dict] | None = None, fail: bool = False) -> None:
-            self._data = data
+        def __init__(self, rows: list[dict], fail: bool = False) -> None:
+            self._rows = rows
             self._fail = fail
 
         def table(self, _name: str):
-            return _Query(data=self._data, fail=self._fail)
+            return _Query(rows=self._rows, fail=self._fail)
 
-    sample_rows = [{"product_brand": "롬앤", "product_name": "틴트", "product_category": "lip"}]
-    monkeypatch.setattr(sb, "get_client", lambda: _Client(data=sample_rows))
-    assert sb.get_recent_product_clicks(days=14) == sample_rows
+    monkeypatch.setattr(sb, "get_client", lambda: _Client(rows=all_rows))
+    fetched = sb.get_recent_product_clicks(days=14, page_size=2, max_pages=10)
+    assert fetched == all_rows
+    assert requested_ranges == [(0, 1), (2, 3), (4, 5)]
+
+    # Truncation warning when max_pages cap is hit with full pages
+    prev_prop = sb.logger.propagate
+    sb.logger.propagate = True
+    try:
+        with caplog.at_level(logging.WARNING, logger="beauty_ai.supabase"):
+            capped = sb.get_recent_product_clicks(days=14, page_size=2, max_pages=2)
+    finally:
+        sb.logger.propagate = prev_prop
+    assert len(capped) == 4
+    assert any("supabase_recent_product_clicks_truncated" in rec.message for rec in caplog.records)
 
     # Error fallback returns []
-    monkeypatch.setattr(sb, "get_client", lambda: _Client(fail=True))
+    monkeypatch.setattr(sb, "get_client", lambda: _Client(rows=[], fail=True))
     assert sb.get_recent_product_clicks(days=14) == []

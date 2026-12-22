@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import uuid
+from datetime import UTC, datetime
 
 import pytest
 from fastapi.testclient import TestClient
@@ -436,12 +437,13 @@ def test_admin_metrics_auth_and_response(
     monkeypatch.setenv("ADMIN_SECRET", "super-admin-secret")
 
     # 200 with valid ADMIN_SECRET and mocked observability metrics
+    today_str = datetime.now(UTC).date().isoformat()
     sample_metrics = {
         "configured": True,
         "days": 7,
         "daily_health": [
             {
-                "date": "2026-12-22",
+                "date": today_str,
                 "total_calls": 42,
                 "success_calls": 40,
                 "success_rate_pct": 95.24,
@@ -462,7 +464,7 @@ def test_admin_metrics_auth_and_response(
         ],
         "conversion_funnel": [
             {
-                "date": "2026-12-22",
+                "date": today_str,
                 "analyses_count": 40,
                 "product_clicks_count": 15,
                 "clicked_analyses_count": 12,
