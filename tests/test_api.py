@@ -133,19 +133,24 @@ def test_api_analyze_no_face_returns_422_and_quota_returns_429(
     api_client: TestClient,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    logged_calls: list[dict] = []
+
     def _no_face(_img):
         err = DomainValidationError("사진에서 얼굴을 인식하지 못했습니다.")
-        err.metrics = CallMetrics(endpoint="analyze", status="domain_error")  # type: ignore[attr-defined]
+        err.metrics = CallMetrics(endpoint="analyze", status="domain_error", error_type="no_face")  # type: ignore[attr-defined]
         raise err
 
     monkeypatch.setattr(main_mod, "analyze_image_with_metrics", _no_face)
-    monkeypatch.setattr(main_mod, "log_ai_call", lambda _: True)
+    monkeypatch.setattr(main_mod, "log_ai_call", lambda m: logged_calls.append(m))
 
     resp = api_client.post(
         "/api/analyze",
         files={"file": ("face.png", make_image_bytes(), "image/png")},
     )
     assert resp.status_code == 422
+    assert len(logged_calls) == 1
+    assert logged_calls[0]["status"] == "domain_error"
+    assert logged_calls[0]["error_type"] == "no_face"
 
     def _quota_err(_img):
         raise GeminiClientError(
@@ -159,6 +164,88 @@ def test_api_analyze_no_face_returns_422_and_quota_returns_429(
         files={"file": ("face.png", make_image_bytes(), "image/png")},
     )
     assert resp_429.status_code == 429
+    assert len(logged_calls) == 2
+    assert logged_calls[1]["status"] == "error"
+    assert logged_calls[1]["error_type"] == "QuotaError"
+
+    def _unavailable_err(_img):
+        raise GeminiClientError(
+            "503 UNAVAILABLE",
+            metrics=CallMetrics(endpoint="analyze", status="error", error_type="ServiceUnavailable"),
+        )
+
+    monkeypatch.setattr(main_mod, "analyze_image_with_metrics", _unavailable_err)
+    resp_503 = api_client.post(
+        "/api/analyze",
+        files={"file": ("face.png", make_image_bytes(), "image/png")},
+    )
+    assert resp_503.status_code == 503
+    assert len(logged_calls) == 3
+    assert logged_calls[2]["error_type"] == "ServiceUnavailable"
+
+    # Logging failure must never mask the HTTPException
+    def _broken_logger(_m):
+        raise RuntimeError("supabase unreachable")
+
+    monkeypatch.setattr(main_mod, "log_ai_call", _broken_logger)
+    resp_503_safe = api_client.post(
+        "/api/analyze",
+        files={"file": ("face.png", make_image_bytes(), "image/png")},
+    )
+    assert resp_503_safe.status_code == 503
+
+
+def test_api_fashion_match_error_logs_metrics_before_http_exception(
+    api_client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    logged_calls: list[dict] = []
+    monkeypatch.setattr(main_mod, "log_ai_call", lambda m: logged_calls.append(m))
+
+    def _no_fashion(_img, _season):
+        err = DomainValidationError("옷이나 패션 아이템을 인식하지 못했습니다.")
+        err.metrics = CallMetrics(endpoint="fashion-match", status="domain_error", error_type="no_fashion")  # type: ignore[attr-defined]
+        raise err
+
+    monkeypatch.setattr(main_mod, "match_fashion_with_metrics", _no_fashion)
+    resp_422 = api_client.post(
+        "/api/fashion-match",
+        files={"file": ("shirt.png", make_image_bytes(), "image/png")},
+        data={"season_type": "spring_warm"},
+    )
+    assert resp_422.status_code == 422
+    assert len(logged_calls) == 1
+    assert logged_calls[0]["endpoint"] == "fashion-match"
+    assert logged_calls[0]["status"] == "domain_error"
+
+    def _service_err(_img, _season):
+        raise GeminiClientError(
+            "503 UNAVAILABLE",
+            metrics=CallMetrics(endpoint="fashion-match", status="error", error_type="ServiceUnavailable"),
+        )
+
+    monkeypatch.setattr(main_mod, "match_fashion_with_metrics", _service_err)
+    resp_503 = api_client.post(
+        "/api/fashion-match",
+        files={"file": ("shirt.png", make_image_bytes(), "image/png")},
+        data={"season_type": "spring_warm"},
+    )
+    assert resp_503.status_code == 503
+    assert len(logged_calls) == 2
+    assert logged_calls[1]["status"] == "error"
+    assert logged_calls[1]["error_type"] == "ServiceUnavailable"
+
+    # Logging failure must never mask the HTTPException
+    def _broken_logger(_m):
+        raise RuntimeError("supabase down")
+
+    monkeypatch.setattr(main_mod, "log_ai_call", _broken_logger)
+    resp_503_safe = api_client.post(
+        "/api/fashion-match",
+        files={"file": ("shirt.png", make_image_bytes(), "image/png")},
+        data={"season_type": "spring_warm"},
+    )
+    assert resp_503_safe.status_code == 503
 
 
 def test_api_fashion_match_success_and_validation(

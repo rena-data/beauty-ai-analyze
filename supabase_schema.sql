@@ -20,8 +20,8 @@ CREATE TABLE IF NOT EXISTS analyses (
   created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
--- 기존 배포 환경 마이그레이션용:
--- ALTER TABLE analyses ADD COLUMN IF NOT EXISTS report_image_url TEXT;
+-- 기존 배포 환경 마이그레이션용 (이미 존재하면 무시)
+ALTER TABLE analyses ADD COLUMN IF NOT EXISTS report_image_url TEXT;
 
 -- 2. 제품 클릭 추적 (전환 퍼널 연결용 analysis_id FK 포함)
 CREATE TABLE IF NOT EXISTS product_clicks (
@@ -35,8 +35,8 @@ CREATE TABLE IF NOT EXISTS product_clicks (
   clicked_at TIMESTAMPTZ DEFAULT NOW()
 );
 
--- 기존 배포 환경 마이그레이션용:
--- ALTER TABLE product_clicks ADD COLUMN IF NOT EXISTS analysis_id UUID REFERENCES analyses(id) ON DELETE SET NULL;
+-- 기존 배포 환경 마이그레이션용 (이미 존재하면 무시)
+ALTER TABLE product_clicks ADD COLUMN IF NOT EXISTS analysis_id UUID REFERENCES analyses(id) ON DELETE SET NULL;
 
 CREATE INDEX IF NOT EXISTS idx_product_clicks_analysis_id ON product_clicks (analysis_id);
 CREATE INDEX IF NOT EXISTS idx_product_clicks_clicked_at ON product_clicks (clicked_at DESC);

@@ -203,7 +203,7 @@ function trackClick(brand, name, category, price) {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-            analysis_id: r.share_id || null,
+            analysis_id: r?.share_id || r?.id || null,
             season_type: season,
             gender: (document.getElementById("prof-gender") || {}).value || "",
             brand, name, category,
@@ -231,8 +231,9 @@ function initKakao() {
 
 // ─── Share URL ───
 function getShareUrl() {
-    if (analysisResult && analysisResult.share_id) {
-        return `${location.origin}?share=${analysisResult.share_id}`;
+    const shareId = analysisResult?.share_id || analysisResult?.id;
+    if (shareId) {
+        return `${location.origin}?share=${shareId}`;
     }
     return location.origin;
 }
@@ -345,7 +346,7 @@ function handleShare(type) {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-            analysis_id: r.share_id || null,
+            analysis_id: r?.share_id || r?.id || null,
             channel: type,
             season_type: r.season_type || "",
         }),
@@ -362,6 +363,7 @@ async function checkSharedUrl() {
         const resp = await fetch(`/api/share/${shareId}`);
         if (!resp.ok) return;
         analysisResult = await resp.json();
+        analysisResult.share_id = analysisResult.share_id || analysisResult.id;
         renderResults();
         // 공유 결과는 업로드 섹션 숨기기
         $("#upload-section").classList.add("hidden");

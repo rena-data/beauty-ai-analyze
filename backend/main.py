@@ -132,6 +132,21 @@ def _prepare_image_sync(contents: bytes) -> tuple[Image.Image, dict[str, Any]]:
     return resized, quality.model_dump()
 
 
+async def _log_ai_call_safe(metrics: Any) -> None:
+    """Persist AI call metrics before raising HTTPException.
+
+    FastAPI drops injected BackgroundTasks when an endpoint raises HTTPException,
+    so error/rejection telemetry must be awaited safely before raising.
+    """
+    if metrics is None:
+        return
+    try:
+        payload = metrics.to_dict() if hasattr(metrics, "to_dict") else dict(metrics)
+        await asyncio.to_thread(log_ai_call, payload)
+    except Exception as exc:
+        logger.warning("ai_call_log_failed", extra={"error": str(exc)})
+
+
 # Serve frontend
 FRONTEND = ROOT / "frontend"
 if FRONTEND.exists():
@@ -235,14 +250,12 @@ async def api_analyze(
         result["image_quality"] = quality_report
         return result
     except DomainValidationError as exc:
-        err_metrics = getattr(exc, "metrics", None)
-        if err_metrics is not None:
-            background_tasks.add_task(log_ai_call, err_metrics.to_dict())
+        await _log_ai_call_safe(getattr(exc, "metrics", None))
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except HTTPException:
         raise
     except GeminiClientError as exc:
-        background_tasks.add_task(log_ai_call, exc.metrics.to_dict())
+        await _log_ai_call_safe(getattr(exc, "metrics", None))
         msg = str(exc)
         if "429" in msg or "RESOURCE_EXHAUSTED" in msg:
             raise HTTPException(429, "API 일일 사용량을 초과했습니다. 잠시 후 다시 시도해주세요.") from exc
@@ -284,12 +297,10 @@ async def api_fashion_match(
         background_tasks.add_task(log_ai_call, metrics.to_dict())
         return result
     except DomainValidationError as exc:
-        err_metrics = getattr(exc, "metrics", None)
-        if err_metrics is not None:
-            background_tasks.add_task(log_ai_call, err_metrics.to_dict())
+        await _log_ai_call_safe(getattr(exc, "metrics", None))
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except GeminiClientError as exc:
-        background_tasks.add_task(log_ai_call, exc.metrics.to_dict())
+        await _log_ai_call_safe(getattr(exc, "metrics", None))
         msg = str(exc)
         if "429" in msg or "RESOURCE_EXHAUSTED" in msg:
             raise HTTPException(429, "API 일일 사용량을 초과했습니다. 잠시 후 다시 시도해주세요.") from exc
