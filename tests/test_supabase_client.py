@@ -42,6 +42,10 @@ class _FakeQuery:
         self._sink.append(("gte", (col, val)))
         return self
 
+    def limit(self, count: int) -> _FakeQuery:
+        self._sink.append(("limit", count))
+        return self
+
     @property
     def not_(self) -> _FakeQuery:
         return self
@@ -106,3 +110,75 @@ def test_get_today_analysis_count(monkeypatch: pytest.MonkeyPatch) -> None:
     fake = _FakeClient(data=[], count=42)
     monkeypatch.setattr(sb, "get_client", lambda: fake)
     assert sb.get_today_analysis_count() == 42
+
+
+def test_get_observability_metrics_unconfigured(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(sb, "get_client", lambda: None)
+    metrics = sb.get_observability_metrics(days=14)
+    assert metrics == {
+        "configured": False,
+        "days": 14,
+        "daily_health": [],
+        "model_stats": [],
+        "conversion_funnel": [],
+    }
+    assert sb.get_observability_metrics(days=0)["days"] == 1
+    assert sb.get_observability_metrics(days=500)["days"] == 90
+
+
+def test_get_observability_metrics_queries_views_and_handles_partial_failure(
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    class _ViewClient:
+        def __init__(self, responses: dict[str, Any], failing: set[str] | None = None) -> None:
+            self.ops: list[tuple[str, Any]] = []
+            self._responses = responses
+            self._failing = failing or set()
+
+        def table(self, name: str) -> _FakeQuery:
+            self.ops.append(("table", name))
+            return _FakeQuery(
+                self.ops,
+                data=self._responses.get(name, []),
+                fail=name in self._failing,
+            )
+
+    full_client = _ViewClient(
+        {
+            "v_ai_daily_health": [{"date": "2026-12-22", "total_calls": 10, "success_rate_pct": 90.0}],
+            "v_ai_model_stats": [{"model_used": "gemini-2.5-flash", "total_calls": 10, "error_calls": 1}],
+            "v_conversion_funnel": [{"date": "2026-12-22", "analyses_count": 8, "ctr_pct": 25.0}],
+        }
+    )
+    monkeypatch.setattr(sb, "get_client", lambda: full_client)
+    res = sb.get_observability_metrics(days=7)
+    assert res["configured"] is True
+    assert res["days"] == 7
+    assert len(res["daily_health"]) == 1
+    assert len(res["model_stats"]) == 1
+    assert len(res["conversion_funnel"]) == 1
+    assert [val for op, val in full_client.ops if op == "table"] == [
+        "v_ai_daily_health",
+        "v_ai_model_stats",
+        "v_conversion_funnel",
+    ]
+
+    partial_client = _ViewClient(
+        {"v_ai_daily_health": [{"date": "2026-12-22", "total_calls": 5}]},
+        failing={"v_ai_model_stats", "v_conversion_funnel"},
+    )
+    monkeypatch.setattr(sb, "get_client", lambda: partial_client)
+    prev_prop = sb.logger.propagate
+    sb.logger.propagate = True
+    try:
+        with caplog.at_level(logging.WARNING, logger="beauty_ai.supabase"):
+            partial = sb.get_observability_metrics(days=14)
+    finally:
+        sb.logger.propagate = prev_prop
+
+    assert partial["configured"] is True
+    assert len(partial["daily_health"]) == 1
+    assert partial["model_stats"] == []
+    assert partial["conversion_funnel"] == []
+    assert len(caplog.records) >= 2

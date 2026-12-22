@@ -246,3 +246,41 @@ def get_today_analysis_count() -> int | None:
     except Exception as exc:
         logger.warning("supabase_today_count_failed", extra={"error": str(exc)})
         return None
+
+
+def get_observability_metrics(days: int = 14) -> dict[str, Any]:
+    """운영자 관측성 대시보드용 뷰 메트릭 조회.
+
+    `v_ai_daily_health`, `v_ai_model_stats`, `v_conversion_funnel` 뷰를 조회하며
+    Supabase 미설정 또는 개별 뷰 조회 실패 시 경고 로그를 남기고 빈 리스트 기본값을 반환한다.
+    """
+    safe_days = max(1, min(int(days), 90))
+    metrics: dict[str, Any] = {
+        "configured": False,
+        "days": safe_days,
+        "daily_health": [],
+        "model_stats": [],
+        "conversion_funnel": [],
+    }
+    client = get_client()
+    if not client:
+        return metrics
+
+    metrics["configured"] = True
+    views = (
+        ("daily_health", "v_ai_daily_health", safe_days),
+        ("model_stats", "v_ai_model_stats", 20),
+        ("conversion_funnel", "v_conversion_funnel", safe_days),
+    )
+    for key, view_name, limit in views:
+        try:
+            resp = client.table(view_name).select("*").limit(limit).execute()
+            metrics[key] = list(resp.data or [])
+        except Exception as exc:
+            logger.warning(
+                "supabase_observability_query_failed",
+                extra={"view": view_name, "error": str(exc)},
+            )
+            metrics[key] = []
+
+    return metrics

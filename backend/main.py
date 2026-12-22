@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import hmac
 import html
 import io
 import json
@@ -16,7 +17,7 @@ from typing import Any
 
 import httpx
 from dotenv import load_dotenv
-from fastapi import BackgroundTasks, FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi import BackgroundTasks, FastAPI, File, Form, Header, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
@@ -43,6 +44,7 @@ from utils.rate_limiter import RateLimiter, check_daily_limit, get_client_ip  # 
 from utils.supabase_client import (  # noqa: E402
     cleanup_old_report_images,
     get_analysis,
+    get_observability_metrics,
     get_today_analysis_count,
     log_ai_call,
     save_analysis,
@@ -67,7 +69,7 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=ALLOWED_ORIGINS,
     allow_methods=["GET", "POST", "HEAD", "OPTIONS"],
-    allow_headers=["Content-Type"],
+    allow_headers=["Content-Type", "X-Admin-Key"],
 )
 
 VALID_GENDERS = frozenset({"", "female", "male"})
@@ -515,6 +517,42 @@ async def get_palette(season_type: str):
     if not palette:
         raise HTTPException(400, f"잘못된 시즌 타입: {season_type}")
     return palette
+
+
+def _verify_admin_key(admin_key: str | None) -> None:
+    """X-Admin-Key 헤더를 UTF-8 상수 시간 비교로 검증."""
+    secret = (os.getenv("ADMIN_SECRET") or os.getenv("CLEANUP_SECRET") or "").strip()
+    if not secret:
+        raise HTTPException(
+            status_code=503,
+            detail="관리자 시크릿이 설정되지 않았습니다.",
+        )
+    provided_bytes = (admin_key or "").encode("utf-8")
+    expected_bytes = secret.encode("utf-8")
+    if not hmac.compare_digest(provided_bytes, expected_bytes):
+        raise HTTPException(status_code=403, detail="관리자 인증에 실패했습니다.")
+
+
+@app.get("/admin")
+async def admin_page():
+    """운영자용 경량 관측성 대시보드 페이지."""
+    admin_html = FRONTEND / "admin.html"
+    if not admin_html.exists():
+        raise HTTPException(status_code=404, detail="Admin dashboard not found.")
+    return FileResponse(str(admin_html))
+
+
+@app.get("/api/admin/metrics")
+async def api_admin_metrics(
+    request: Request,
+    days: int = 14,
+    x_admin_key: str | None = Header(default=None, alias="X-Admin-Key"),
+) -> dict[str, Any]:
+    """운영자용 AI 관측성·모델 통계·전환 퍼널 메트릭 조회."""
+    _check_rate_limit(request, "admin-metrics", max_requests=30, window_seconds=60)
+    _verify_admin_key(x_admin_key)
+    safe_days = max(1, min(days, 90))
+    return await asyncio.to_thread(get_observability_metrics, safe_days)
 
 
 @app.get("/api/cleanup-reports")
