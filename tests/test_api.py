@@ -402,3 +402,111 @@ def test_rate_limit_returns_429_with_retry_after_header(
     blocked = api_client.post("/api/track-share", json={"channel": "copy"})
     assert blocked.status_code == 429
     assert "retry-after" in {k.lower() for k in blocked.headers}
+
+
+def test_admin_metrics_auth_and_response(
+    api_client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("ADMIN_SECRET", raising=False)
+    monkeypatch.delenv("CLEANUP_SECRET", raising=False)
+
+    # 503 when neither ADMIN_SECRET nor CLEANUP_SECRET is configured
+    resp_503 = api_client.get("/api/admin/metrics", headers={"X-Admin-Key": "anything"})
+    assert resp_503.status_code == 503
+
+    # Configure ADMIN_SECRET and test 403 for missing, wrong, and non-ASCII keys
+    monkeypatch.setenv("ADMIN_SECRET", "super-admin-secret")
+    assert api_client.get("/api/admin/metrics").status_code == 403
+    assert (
+        api_client.get("/api/admin/metrics", headers={"X-Admin-Key": "wrong-key"}).status_code
+        == 403
+    )
+    # Multi-byte UTF-8 non-ASCII key must return 403 (not TypeError in hmac.compare_digest)
+    with pytest.raises(main_mod.HTTPException) as exc_info:
+        main_mod._verify_admin_key("잘못된-한글-키")
+    assert exc_info.value.status_code == 403
+
+    # Non-ASCII ADMIN_SECRET via HTTP request must also safely return 403 on mismatch
+    monkeypatch.setenv("ADMIN_SECRET", "관리자-비밀키")
+    assert (
+        api_client.get("/api/admin/metrics", headers={"X-Admin-Key": "wrong-ascii-key"}).status_code
+        == 403
+    )
+    monkeypatch.setenv("ADMIN_SECRET", "super-admin-secret")
+
+    # 200 with valid ADMIN_SECRET and mocked observability metrics
+    sample_metrics = {
+        "configured": True,
+        "days": 7,
+        "daily_health": [
+            {
+                "date": "2026-12-22",
+                "total_calls": 42,
+                "success_calls": 40,
+                "success_rate_pct": 95.24,
+                "fallback_rate_pct": 5.0,
+                "p50_latency_ms": 820.5,
+                "p95_latency_ms": 1850.0,
+            }
+        ],
+        "model_stats": [
+            {
+                "model_used": "gemini-2.5-flash",
+                "total_calls": 42,
+                "success_calls": 40,
+                "error_calls": 2,
+                "avg_latency_ms": 910.2,
+                "p95_latency_ms": 1850.0,
+            }
+        ],
+        "conversion_funnel": [
+            {
+                "date": "2026-12-22",
+                "analyses_count": 40,
+                "product_clicks_count": 15,
+                "clicked_analyses_count": 12,
+                "ctr_pct": 30.0,
+                "share_events_count": 8,
+                "shared_analyses_count": 6,
+                "share_rate_pct": 15.0,
+            }
+        ],
+    }
+    captured_days: list[int] = []
+
+    def _fake_metrics(days: int = 14):
+        captured_days.append(days)
+        return sample_metrics
+
+    monkeypatch.setattr(main_mod, "get_observability_metrics", _fake_metrics)
+    resp_ok = api_client.get(
+        "/api/admin/metrics?days=7",
+        headers={"X-Admin-Key": "super-admin-secret"},
+    )
+    assert resp_ok.status_code == 200
+    assert resp_ok.json() == sample_metrics
+    assert captured_days == [7]
+
+    # CLEANUP_SECRET fallback when ADMIN_SECRET is unset
+    monkeypatch.delenv("ADMIN_SECRET", raising=False)
+    monkeypatch.setenv("CLEANUP_SECRET", "cleanup-fallback-key")
+    resp_fallback = api_client.get(
+        "/api/admin/metrics?days=14",
+        headers={"X-Admin-Key": "cleanup-fallback-key"},
+    )
+    assert resp_fallback.status_code == 200
+
+
+def test_admin_dashboard_html_page(api_client: TestClient) -> None:
+    resp = api_client.get("/admin")
+    assert resp.status_code == 200
+    assert "text/html" in resp.headers["content-type"]
+    body = resp.text
+    assert "Daily AI Health" in body
+    assert "Model Stats" in body
+    assert "Conversion Funnel" in body
+    assert "/api/admin/metrics" in body
+    assert "X-Admin-Key" in body
+    assert "textContent" in body
+    assert "innerHTML" not in body

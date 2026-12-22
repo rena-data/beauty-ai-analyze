@@ -1,0 +1,638 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Beauty AI Analyze · Admin Observability</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0b0f17;
+      --surface: #131a26;
+      --surface-alt: #192233;
+      --border: #263248;
+      --text: #e6edf7;
+      --muted: #8b9bb4;
+      --accent: #60a5fa;
+      --accent-hover: #3b82f6;
+      --ok: #34d399;
+      --warn: #fbbf24;
+      --err: #f87171;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      padding: 24px 16px 48px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans KR", sans-serif;
+      line-height: 1.5;
+    }
+
+    .container {
+      max-width: 1120px;
+      margin: 0 auto;
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 20px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 1.35rem;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+
+    .subtitle {
+      margin: 4px 0 0;
+      color: var(--muted);
+      font-size: 0.875rem;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+
+    .badge.ok {
+      color: var(--ok);
+      border-color: rgba(52, 211, 153, 0.35);
+    }
+
+    .badge.warn {
+      color: var(--warn);
+      border-color: rgba(251, 191, 36, 0.35);
+    }
+
+    .badge.err {
+      color: var(--err);
+      border-color: rgba(248, 113, 113, 0.35);
+    }
+
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: flex-end;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      margin-bottom: 20px;
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      flex: 1 1 240px;
+    }
+
+    .field.compact {
+      flex: 0 0 130px;
+    }
+
+    label {
+      font-size: 0.8rem;
+      color: var(--muted);
+      font-weight: 600;
+    }
+
+    input, select {
+      height: 38px;
+      padding: 0 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-size: 0.9rem;
+    }
+
+    input:focus, select:focus {
+      outline: 2px solid var(--accent);
+      outline-offset: 1px;
+    }
+
+    button {
+      height: 38px;
+      padding: 0 16px;
+      border: none;
+      border-radius: 8px;
+      background: var(--accent);
+      color: #08101c;
+      font-weight: 700;
+      font-size: 0.875rem;
+      cursor: pointer;
+    }
+
+    button:hover {
+      background: var(--accent-hover);
+      color: #ffffff;
+    }
+
+    button:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    button.secondary {
+      background: var(--surface-alt);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+
+    button.secondary:hover {
+      background: var(--border);
+    }
+
+    .status-bar {
+      min-height: 24px;
+      margin-bottom: 16px;
+      font-size: 0.875rem;
+      color: var(--muted);
+    }
+
+    .status-bar.err {
+      color: var(--err);
+    }
+
+    .status-bar.ok {
+      color: var(--ok);
+    }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 12px;
+      margin-bottom: 24px;
+    }
+
+    .kpi-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 16px;
+    }
+
+    .kpi-label {
+      font-size: 0.78rem;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+
+    .kpi-value {
+      font-size: 1.4rem;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+    }
+
+    section.panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      margin-bottom: 20px;
+      overflow: hidden;
+    }
+
+    .panel-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 14px 16px;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface-alt);
+    }
+
+    .panel-head h2 {
+      margin: 0;
+      font-size: 1rem;
+      font-weight: 600;
+    }
+
+    .panel-meta {
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+
+    .table-wrap {
+      overflow-x: auto;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.875rem;
+      font-variant-numeric: tabular-nums;
+    }
+
+    th, td {
+      padding: 10px 14px;
+      text-align: left;
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+
+    th {
+      color: var(--muted);
+      font-weight: 600;
+      font-size: 0.78rem;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
+
+    th.num, td.num {
+      text-align: right;
+    }
+
+    tbody tr:last-child td {
+      border-bottom: none;
+    }
+
+    tbody tr:hover {
+      background: rgba(96, 165, 250, 0.06);
+    }
+
+    .empty-row td {
+      text-align: center;
+      color: var(--muted);
+      padding: 24px 14px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>Beauty AI Analyze · Admin Observability</h1>
+        <p class="subtitle">AI 호출 헬스, 모델별 성능/에러, 전환 퍼널(분석 → 제품 클릭 → SNS 공유) 실시간 조회</p>
+      </div>
+      <span id="config-badge" class="badge">대기 중</span>
+    </header>
+
+    <form id="metrics-form" class="controls" autocomplete="off">
+      <div class="field">
+        <label for="admin-key">Admin Key (X-Admin-Key · 세션 내 메모리 전용)</label>
+        <input id="admin-key" type="password" placeholder="ADMIN_SECRET 입력" required autocomplete="off">
+      </div>
+      <div class="field compact">
+        <label for="days-select">조회 기간</label>
+        <select id="days-select">
+          <option value="7">최근 7일</option>
+          <option value="14" selected>최근 14일</option>
+          <option value="30">최근 30일</option>
+          <option value="90">최근 90일</option>
+        </select>
+      </div>
+      <button id="load-btn" type="submit">메트릭 불러오기</button>
+      <button id="clear-btn" type="button" class="secondary">키 지우기</button>
+    </form>
+
+    <div id="status-bar" class="status-bar" role="status" aria-live="polite">
+      Admin Key를 입력하고 "메트릭 불러오기"를 클릭하세요.
+    </div>
+
+    <div class="kpi-grid" aria-label="요약 지표">
+      <div class="kpi-card">
+        <div class="kpi-label">총 AI 호출</div>
+        <div id="kpi-calls" class="kpi-value">-</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">평균 성공률</div>
+        <div id="kpi-success" class="kpi-value">-</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">총 분석 완료</div>
+        <div id="kpi-analyses" class="kpi-value">-</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">평균 CTR / 공유율</div>
+        <div id="kpi-funnel" class="kpi-value">-</div>
+      </div>
+    </div>
+
+    <section class="panel">
+      <div class="panel-head">
+        <h2>Daily AI Health</h2>
+        <span class="panel-meta">v_ai_daily_health</span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th class="num">Calls</th>
+              <th class="num">Success Rate (%)</th>
+              <th class="num">Fallback Rate (%)</th>
+              <th class="num">P50 Latency (ms)</th>
+              <th class="num">P95 Latency (ms)</th>
+            </tr>
+          </thead>
+          <tbody id="daily-health-body">
+            <tr class="empty-row"><td colspan="6">데이터가 없습니다.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <h2>Model Stats</h2>
+        <span class="panel-meta">v_ai_model_stats</span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Model</th>
+              <th class="num">Calls</th>
+              <th class="num">Success</th>
+              <th class="num">Errors</th>
+              <th class="num">Avg Latency (ms)</th>
+              <th class="num">P95 Latency (ms)</th>
+            </tr>
+          </thead>
+          <tbody id="model-stats-body">
+            <tr class="empty-row"><td colspan="6">데이터가 없습니다.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <h2>Conversion Funnel</h2>
+        <span class="panel-meta">v_conversion_funnel</span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th class="num">Analyses</th>
+              <th class="num">Product Clicks</th>
+              <th class="num">CTR (%)</th>
+              <th class="num">SNS Shares</th>
+              <th class="num">Share Rate (%)</th>
+            </tr>
+          </thead>
+          <tbody id="conversion-funnel-body">
+            <tr class="empty-row"><td colspan="6">데이터가 없습니다.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    (function () {
+      const form = document.getElementById("metrics-form");
+      const keyInput = document.getElementById("admin-key");
+      const daysSelect = document.getElementById("days-select");
+      const loadBtn = document.getElementById("load-btn");
+      const clearBtn = document.getElementById("clear-btn");
+      const statusBar = document.getElementById("status-bar");
+      const configBadge = document.getElementById("config-badge");
+
+      const kpiCalls = document.getElementById("kpi-calls");
+      const kpiSuccess = document.getElementById("kpi-success");
+      const kpiAnalyses = document.getElementById("kpi-analyses");
+      const kpiFunnel = document.getElementById("kpi-funnel");
+
+      const dailyBody = document.getElementById("daily-health-body");
+      const modelBody = document.getElementById("model-stats-body");
+      const funnelBody = document.getElementById("conversion-funnel-body");
+
+      function fmtNum(val) {
+        if (val === null || val === undefined || val === "") return "-";
+        const num = Number(val);
+        return Number.isFinite(num) ? num.toLocaleString("en-US") : String(val);
+      }
+
+      function fmtPct(val) {
+        if (val === null || val === undefined || val === "") return "-";
+        const num = Number(val);
+        return Number.isFinite(num) ? num.toFixed(2) + "%" : String(val);
+      }
+
+      function fmtMs(val) {
+        if (val === null || val === undefined || val === "") return "-";
+        const num = Number(val);
+        return Number.isFinite(num) ? num.toFixed(1) + " ms" : String(val);
+      }
+
+      function setStatus(message, level) {
+        statusBar.textContent = message;
+        statusBar.className = "status-bar" + (level ? " " + level : "");
+      }
+
+      function setBadge(text, level) {
+        configBadge.textContent = text;
+        configBadge.className = "badge" + (level ? " " + level : "");
+      }
+
+      function clearTbody(tbody) {
+        while (tbody.firstChild) {
+          tbody.removeChild(tbody.firstChild);
+        }
+      }
+
+      function renderEmpty(tbody, colCount, message) {
+        clearTbody(tbody);
+        const tr = document.createElement("tr");
+        tr.className = "empty-row";
+        const td = document.createElement("td");
+        td.colSpan = colCount;
+        td.textContent = message;
+        tr.appendChild(td);
+        tbody.appendChild(tr);
+      }
+
+      function renderRows(tbody, rows, cellSpecs, emptyMessage) {
+        clearTbody(tbody);
+        if (!Array.isArray(rows) || rows.length === 0) {
+          renderEmpty(tbody, cellSpecs.length, emptyMessage);
+          return;
+        }
+        rows.forEach(function (row) {
+          const tr = document.createElement("tr");
+          cellSpecs.forEach(function (spec) {
+            const td = document.createElement("td");
+            if (spec.numeric) {
+              td.className = "num";
+            }
+            td.textContent = spec.format(row);
+            tr.appendChild(td);
+          });
+          tbody.appendChild(tr);
+        });
+      }
+
+      function renderKpis(dailyHealth, conversionFunnel) {
+        const totalCalls = dailyHealth.reduce(function (acc, r) {
+          return acc + (Number(r.total_calls) || 0);
+        }, 0);
+        const totalSuccess = dailyHealth.reduce(function (acc, r) {
+          return acc + (Number(r.success_calls) || 0);
+        }, 0);
+        const totalAnalyses = conversionFunnel.reduce(function (acc, r) {
+          return acc + (Number(r.analyses_count) || 0);
+        }, 0);
+        const totalClickedAnalyses = conversionFunnel.reduce(function (acc, r) {
+          return acc + (Number(r.clicked_analyses_count) || 0);
+        }, 0);
+        const totalSharedAnalyses = conversionFunnel.reduce(function (acc, r) {
+          return acc + (Number(r.shared_analyses_count) || 0);
+        }, 0);
+
+        kpiCalls.textContent = fmtNum(totalCalls);
+        kpiSuccess.textContent = totalCalls > 0
+          ? ((totalSuccess / totalCalls) * 100).toFixed(2) + "%"
+          : "-";
+        kpiAnalyses.textContent = fmtNum(totalAnalyses);
+        if (totalAnalyses > 0) {
+          const ctr = ((totalClickedAnalyses / totalAnalyses) * 100).toFixed(1);
+          const share = ((totalSharedAnalyses / totalAnalyses) * 100).toFixed(1);
+          kpiFunnel.textContent = ctr + "% / " + share + "%";
+        } else {
+          kpiFunnel.textContent = "-";
+        }
+      }
+
+      async function fetchMetrics(event) {
+        event.preventDefault();
+        const adminKey = keyInput.value;
+        const days = daysSelect.value;
+        if (!adminKey) {
+          setStatus("Admin Key를 입력해주세요.", "err");
+          return;
+        }
+
+        loadBtn.disabled = true;
+        setStatus("메트릭을 불러오는 중입니다...", "");
+
+        try {
+          const resp = await fetch("/api/admin/metrics?days=" + encodeURIComponent(days), {
+            method: "GET",
+            headers: { "X-Admin-Key": adminKey },
+            cache: "no-store",
+          });
+
+          if (!resp.ok) {
+            let detail = "HTTP " + resp.status;
+            try {
+              const errBody = await resp.json();
+              if (errBody && errBody.detail) {
+                detail = String(errBody.detail);
+              }
+            } catch (_) {
+              // ignore JSON parse errors
+            }
+            setBadge("오류 (" + resp.status + ")", "err");
+            setStatus("조회 실패: " + detail, "err");
+            return;
+          }
+
+          const data = await resp.json();
+          const dailyHealth = Array.isArray(data.daily_health) ? data.daily_health : [];
+          const modelStats = Array.isArray(data.model_stats) ? data.model_stats : [];
+          const conversionFunnel = Array.isArray(data.conversion_funnel) ? data.conversion_funnel : [];
+
+          if (data.configured) {
+            setBadge("Supabase 연결됨", "ok");
+          } else {
+            setBadge("Supabase 미설정", "warn");
+          }
+
+          renderKpis(dailyHealth, conversionFunnel);
+
+          renderRows(
+            dailyBody,
+            dailyHealth,
+            [
+              { format: function (r) { return String(r.date ?? "-"); } },
+              { numeric: true, format: function (r) { return fmtNum(r.total_calls); } },
+              { numeric: true, format: function (r) { return fmtPct(r.success_rate_pct); } },
+              { numeric: true, format: function (r) { return fmtPct(r.fallback_rate_pct); } },
+              { numeric: true, format: function (r) { return fmtMs(r.p50_latency_ms); } },
+              { numeric: true, format: function (r) { return fmtMs(r.p95_latency_ms); } },
+            ],
+            "일별 AI 헬스 데이터가 없습니다."
+          );
+
+          renderRows(
+            modelBody,
+            modelStats,
+            [
+              { format: function (r) { return String(r.model_used ?? "-"); } },
+              { numeric: true, format: function (r) { return fmtNum(r.total_calls); } },
+              { numeric: true, format: function (r) { return fmtNum(r.success_calls); } },
+              { numeric: true, format: function (r) { return fmtNum(r.error_calls); } },
+              { numeric: true, format: function (r) { return fmtMs(r.avg_latency_ms); } },
+              { numeric: true, format: function (r) { return fmtMs(r.p95_latency_ms); } },
+            ],
+            "모델 통계 데이터가 없습니다."
+          );
+
+          renderRows(
+            funnelBody,
+            conversionFunnel,
+            [
+              { format: function (r) { return String(r.date ?? "-"); } },
+              { numeric: true, format: function (r) { return fmtNum(r.analyses_count); } },
+              { numeric: true, format: function (r) { return fmtNum(r.product_clicks_count); } },
+              { numeric: true, format: function (r) { return fmtPct(r.ctr_pct); } },
+              { numeric: true, format: function (r) { return fmtNum(r.share_events_count); } },
+              { numeric: true, format: function (r) { return fmtPct(r.share_rate_pct); } },
+            ],
+            "전환 퍼널 데이터가 없습니다."
+          );
+
+          const nowText = new Date().toLocaleTimeString("ko-KR");
+          setStatus("최근 " + (data.days ?? days) + "일 메트릭 로드 완료 (" + nowText + ")", "ok");
+        } catch (err) {
+          setBadge("네트워크 오류", "err");
+          setStatus("네트워크 오류가 발생했습니다: " + String(err), "err");
+        } finally {
+          loadBtn.disabled = false;
+        }
+      }
+
+      form.addEventListener("submit", fetchMetrics);
+      clearBtn.addEventListener("click", function () {
+        keyInput.value = "";
+        kpiCalls.textContent = "-";
+        kpiSuccess.textContent = "-";
+        kpiAnalyses.textContent = "-";
+        kpiFunnel.textContent = "-";
+        renderEmpty(dailyBody, 6, "데이터가 없습니다.");
+        renderEmpty(modelBody, 6, "데이터가 없습니다.");
+        renderEmpty(funnelBody, 6, "데이터가 없습니다.");
+        setBadge("대기 중", "");
+        setStatus("세션 키와 화면 데이터를 초기화했습니다.", "");
+      });
+    })();
+  </script>
+</body>
+</html>
