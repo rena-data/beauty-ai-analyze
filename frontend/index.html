@@ -47,14 +47,18 @@
         <!-- Upload Section -->
         <section id="upload-section" class="card">
             <div class="upload-grid">
-                <div class="upload-area" id="drop-zone">
-                    <input type="file" id="file-input" accept="image/jpeg,image/png,image/webp" hidden>
-                    <div class="upload-placeholder" id="upload-placeholder">
-                        <div class="upload-icon">+</div>
-                        <p>사진을 드래그하거나 클릭하여 업로드</p>
-                        <span class="upload-hint">JPG, PNG, WebP (최대 10MB)</span>
+                <div class="upload-column">
+                    <div class="upload-area" id="drop-zone">
+                        <input type="file" id="file-input" accept="image/jpeg,image/png,image/webp" hidden>
+                        <div class="upload-placeholder" id="upload-placeholder">
+                            <div class="upload-icon">+</div>
+                            <p>사진을 드래그하거나 클릭하여 업로드</p>
+                            <span class="upload-hint">JPG, PNG, WebP (최대 10MB)</span>
+                        </div>
+                        <img id="preview-img" class="preview-img hidden" alt="미리보기">
                     </div>
-                    <img id="preview-img" class="preview-img hidden" alt="미리보기">
+                    <!-- Real-Time Upload Quality Checklist (non-blocking) -->
+                    <div id="upload-quality-checklist" class="upload-quality-checklist hidden" aria-live="polite"></div>
                 </div>
                 <div class="upload-guide">
                     <h3>정확한 분석을 위한 가이드</h3>
@@ -167,6 +171,9 @@
 
         <!-- Results -->
         <section id="results-section" class="hidden">
+            <!-- Executive 1-Card Summary (Story Share Friendly) -->
+            <div id="executive-summary-card" class="exec-summary-wrap hidden"></div>
+
             <!-- Result Header -->
             <div id="result-header" class="card"></div>
 
