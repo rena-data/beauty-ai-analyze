@@ -5,6 +5,13 @@ let analysisResult = null;
 let selectedFile = null;
 let uploadedImageDataUrl = null;
 let reportImageUrl = null;  // Supabase에 업로드된 리포트 이미지 URL
+const productsCache = new Map();  // `${season_type}|${gender}` -> products payload
+
+function escHtml(str) {
+    return String(str || "").replace(/[&<>"']/g, (m) => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+    }[m]));
+}
 
 // ─── DOM ───
 const $ = (sel) => document.querySelector(sel);
@@ -400,6 +407,7 @@ function handleFile(file) {
     reader.onload = (e) => {
         uploadedImageDataUrl = e.target.result;
         const img = $("#preview-img");
+        img.onload = () => evaluateUploadQuality(img);
         img.src = uploadedImageDataUrl;
         img.classList.remove("hidden");
         $("#upload-placeholder").classList.add("hidden");
@@ -407,6 +415,119 @@ function handleFile(file) {
     reader.readAsDataURL(file);
     $("#analyze-btn").disabled = false;
     hideError();
+}
+
+// ─── Real-Time Upload Quality Checklist (client-side, non-blocking) ───
+function evaluateUploadQuality(imgEl) {
+    const container = $("#upload-quality-checklist");
+    if (!container || !imgEl || !imgEl.naturalWidth || !imgEl.naturalHeight) return;
+
+    const w = imgEl.naturalWidth;
+    const h = imgEl.naturalHeight;
+    const resOk = Math.min(w, h) >= 256;
+
+    // Sample pixels on a compact offscreen canvas for fast luma & RGB cast calculation
+    const maxSample = 128;
+    const scale = Math.min(1, maxSample / Math.max(w, h));
+    const sw = Math.max(1, Math.round(w * scale));
+    const sh = Math.max(1, Math.round(h * scale));
+
+    let meanLuma = 128;
+    let rMean = 128;
+    let gMean = 128;
+    let bMean = 128;
+    let maxChannelDiff = 0;
+
+    try {
+        const canvas = document.createElement("canvas");
+        canvas.width = sw;
+        canvas.height = sh;
+        const ctx = canvas.getContext("2d", { willReadFrequently: true });
+        if (ctx) {
+            ctx.drawImage(imgEl, 0, 0, sw, sh);
+            const { data } = ctx.getImageData(0, 0, sw, sh);
+            const pixels = sw * sh;
+            let lumaSum = 0, rSum = 0, gSum = 0, bSum = 0;
+            for (let i = 0; i < data.length; i += 4) {
+                const r = data[i];
+                const g = data[i + 1];
+                const b = data[i + 2];
+                rSum += r;
+                gSum += g;
+                bSum += b;
+                lumaSum += 0.299 * r + 0.587 * g + 0.114 * b;
+            }
+            if (pixels > 0) {
+                rMean = rSum / pixels;
+                gMean = gSum / pixels;
+                bMean = bSum / pixels;
+                meanLuma = lumaSum / pixels;
+                maxChannelDiff = Math.max(
+                    Math.abs(rMean - gMean),
+                    Math.abs(gMean - bMean),
+                    Math.abs(rMean - bMean),
+                );
+            }
+        }
+    } catch (err) {
+        console.warn("evaluateUploadQuality canvas error:", err);
+    }
+
+    const lumaRounded = Math.round(meanLuma);
+    const lumaOk = meanLuma >= 60 && meanLuma <= 225;
+    const lumaLabel = meanLuma < 60
+        ? `어두움 (${lumaRounded})`
+        : meanLuma > 225
+            ? `과노출 (${lumaRounded})`
+            : `적정 (${lumaRounded})`;
+
+    const castOk = maxChannelDiff <= 45;
+    const rbDiff = rMean - bMean;
+    let castLabel = "균형";
+    if (!castOk) {
+        if (rbDiff > 15) castLabel = "웜(노란빛) 편향";
+        else if (rbDiff < -15) castLabel = "쿨(푸른빛) 편향";
+        else castLabel = "조명 색편향";
+    } else if (rbDiff > 20) {
+        castLabel = "균형 · 약간 따뜻함";
+    } else if (rbDiff < -20) {
+        castLabel = "균형 · 약간 차가움";
+    }
+
+    const passCount = [resOk, lumaOk, castOk].filter(Boolean).length;
+    const allOk = passCount === 3;
+
+    const tips = [];
+    if (!resOk) tips.push("최소 256px 이상 고화질 사진 권장");
+    if (!lumaOk) tips.push(meanLuma < 60 ? "더 밝은 자연광에서 촬영 권장" : "직사광선·플래시를 피해 촬영 권장");
+    if (!castOk) tips.push("백색 자연광 환경에서 촬영하면 언더톤 정확도가 높아져요");
+
+    const tipText = allOk
+        ? "촬영 조건이 좋아요! 바로 AI 퍼스널컬러 분석을 시작해보세요."
+        : `${tips.join(" · ")} (현재 사진으로도 분석 가능)`;
+
+    const renderChip = (label, ok, val) => `
+        <div class="uqc-chip ${ok ? "is-ok" : "is-warn"}">
+            <div class="uqc-chip-top">
+                <span>${label}</span>
+                <span>${ok ? "✅" : "⚠️"}</span>
+            </div>
+            <div class="uqc-chip-val" title="${escHtml(val)}">${escHtml(val)}</div>
+        </div>`;
+
+    container.innerHTML = `
+        <div class="uqc-header">
+            <span class="uqc-title">실시간 사진 품질 체크</span>
+            <span class="uqc-status ${allOk ? "all-ok" : "has-warn"}">${allOk ? "3/3 양호" : `${passCount}/3 양호 · 참고용`}</span>
+        </div>
+        <div class="uqc-chips">
+            ${renderChip("해상도", resOk, `${w} × ${h}`)}
+            ${renderChip("밝기", lumaOk, lumaLabel)}
+            ${renderChip("조명 색편향", castOk, castLabel)}
+        </div>
+        <p class="uqc-tip ${allOk ? "" : "is-warn"}">${escHtml(tipText)}</p>
+    `;
+    container.classList.remove("hidden");
 }
 
 // ─── Profile ───
@@ -474,6 +595,16 @@ function resetAll() {
     $("#preview-img").classList.add("hidden");
     $("#preview-img").src = "";
     $("#upload-placeholder").classList.remove("hidden");
+    const qualityEl = $("#upload-quality-checklist");
+    if (qualityEl) {
+        qualityEl.classList.add("hidden");
+        qualityEl.innerHTML = "";
+    }
+    const execEl = $("#executive-summary-card");
+    if (execEl) {
+        execEl.classList.add("hidden");
+        execEl.innerHTML = "";
+    }
     $("#upload-section").classList.remove("hidden");
     $("#results-section").classList.add("hidden");
     $("#analyze-btn").disabled = true;
@@ -555,9 +686,6 @@ function renderResults() {
         </div>` : "";
 
     const iq = r.image_quality;
-    const escHtml = (str) => String(str || "").replace(/[&<>"']/g, (m) => ({
-        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
-    }[m]));
     const qualityBanner = (iq && Array.isArray(iq.warnings) && iq.warnings.length > 0) ? `
         <div class="quality-guidance-badge" style="margin-top:0.8rem;padding:0.65rem 0.85rem;border-radius:10px;background:#FFF8E1;border:1px solid #FFE082;font-size:0.78rem;color:#6D4C00;">
             <div style="font-weight:700;margin-bottom:0.25rem;">📷 촬영 환경 가이드 (참고용)</div>
@@ -589,6 +717,8 @@ function renderResults() {
             </div>
         </div>`;
 
+    renderExecutiveSummaryCard(r, s, conf, g, detail, conclusion);
+
     $("#results-section").classList.remove("hidden");
     // 공유 버튼 표시
     const shareWrap = $("#share-wrap");
@@ -598,6 +728,242 @@ function renderResults() {
     $$(".tab")[0].classList.add("active");
     renderTab("draping");
     $("#results-section").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+// ─── Products Fetch Helper (shared by Executive Summary & Tabs) ───
+async function fetchSeasonProducts(seasonType, gender) {
+    const key = `${seasonType}|${gender || ""}`;
+    if (productsCache.has(key)) return productsCache.get(key);
+    const resp = await fetch(`/api/products/${seasonType}?gender=${encodeURIComponent(gender || "")}`);
+    if (!resp.ok) throw new Error("제품 정보를 불러올 수 없습니다.");
+    const data = await resp.json();
+    productsCache.set(key, data);
+    return data;
+}
+
+function pickFirstProduct(catMap, preferredOrder) {
+    if (!catMap || typeof catMap !== "object") return null;
+    for (const cat of preferredOrder) {
+        const list = catMap[cat];
+        if (Array.isArray(list) && list.length > 0) return list[0];
+    }
+    for (const list of Object.values(catMap)) {
+        if (Array.isArray(list) && list.length > 0) return list[0];
+    }
+    return null;
+}
+
+function switchToTab(tabName) {
+    const targetBtn = document.querySelector(`.tab[data-tab="${tabName}"]`);
+    if (!targetBtn) return;
+    $$(".tab").forEach((t) => t.classList.remove("active"));
+    targetBtn.classList.add("active");
+    renderTab(tabName);
+    targetBtn.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "center" });
+}
+
+// ─── Executive 1-Card Summary (Story Share Friendly) ───
+function renderExecutiveSummaryCard(r, s, conf, g, detail, conclusion) {
+    const container = $("#executive-summary-card");
+    if (!container) return;
+
+    const rawBest = (Array.isArray(r.best_colors) && r.best_colors.length > 0)
+        ? r.best_colors
+        : (r.draping_simulation?.good_colors || []);
+    const top3Colors = rawBest.slice(0, 3);
+
+    const swatchesHtml = top3Colors.length > 0
+        ? top3Colors.map((c) => {
+            const hex = (c.hex || s.accent || "#E8A0BF").toUpperCase();
+            const name = c.color || c.name || "추천 컬러";
+            return `
+                <div class="exec-swatch">
+                    <div class="exec-swatch-chip" style="background:${escHtml(hex)};"></div>
+                    <div class="exec-swatch-name" title="${escHtml(name)}">${escHtml(name)}</div>
+                    <div class="exec-swatch-hex">${escHtml(hex)}</div>
+                </div>`;
+        }).join("")
+        : `<div style="font-size:0.78rem;color:var(--text-sub);grid-column:1/-1;">추천 컬러 정보를 불러오는 중입니다.</div>`;
+
+    container.innerHTML = `
+        <div class="exec-summary-card" id="exec-summary-capture">
+            <div class="exec-summary-accent-bar" style="background:linear-gradient(90deg, ${s.accent}, var(--primary-dark));"></div>
+            <div class="exec-summary-inner">
+                <div class="exec-summary-top">
+                    <div>
+                        <div class="exec-summary-eyebrow">1-Card Executive Summary</div>
+                        <div class="exec-summary-season-row">
+                            <span class="exec-summary-season">${s.emoji} ${escHtml(detail)}</span>
+                            <span class="exec-summary-season-en">${escHtml(s.en)}</span>
+                        </div>
+                    </div>
+                    <div class="exec-conf-badge" title="분석 확신도 ${conf}% (${g.label})">
+                        <span class="exec-conf-dot" style="background:${g.color};"></span>
+                        <span>확신도 ${conf}% · ${g.grade}등급</span>
+                    </div>
+                </div>
+
+                <div class="exec-conclusion" style="border-left-color:${s.accent};">
+                    ${escHtml(conclusion || s.vibe)}
+                </div>
+
+                <div class="exec-summary-grid">
+                    <div>
+                        <div class="exec-block-label">Best 3 컬러</div>
+                        <div class="exec-swatches">${swatchesHtml}</div>
+                    </div>
+                    <div>
+                        <div class="exec-block-label">Top 2 추천 아이템</div>
+                        <div class="exec-top2-grid" id="exec-summary-top2">
+                            <div class="exec-item-card" style="cursor:default;">
+                                <div class="exec-item-tag">💄 뷰티 TOP 1</div>
+                                <div class="exec-item-brand">불러오는 중...</div>
+                            </div>
+                            <div class="exec-item-card" style="cursor:default;">
+                                <div class="exec-item-tag">👗 패션 TOP 1</div>
+                                <div class="exec-item-brand">불러오는 중...</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="exec-summary-footer">
+                    <span class="exec-summary-brand">Beauty AI Analyze · beauty-ai-analyze.onrender.com</span>
+                    <div class="exec-summary-actions" data-html2canvas-ignore="true">
+                        <button type="button" id="save-summary-card-btn" class="btn-summary-save">요약 카드 저장 / 공유</button>
+                        <button type="button" id="share-summary-modal-btn" class="btn-summary-share">SNS 공유</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    `;
+    container.classList.remove("hidden");
+
+    const saveBtn = $("#save-summary-card-btn");
+    if (saveBtn) saveBtn.addEventListener("click", saveOrShareExecutiveSummary);
+    const shareModalBtn = $("#share-summary-modal-btn");
+    if (shareModalBtn) shareModalBtn.addEventListener("click", openShareModal);
+
+    // Hydrate Top 2 items (1 beauty + 1 fashion) asynchronously
+    hydrateExecutiveTop2(r);
+}
+
+async function hydrateExecutiveTop2(r) {
+    const top2El = $("#exec-summary-top2");
+    if (!top2El || !r?.season_type) return;
+
+    const gender = (document.getElementById("prof-gender") || {}).value || "";
+    try {
+        const data = await fetchSeasonProducts(r.season_type, gender);
+        // Guard against stale async resolution if user reset or ran a new analysis
+        if (!analysisResult || analysisResult !== r) return;
+
+        const topBeauty = pickFirstProduct(data.beauty, ["lip", "cheek", "eye", "base"]);
+        const topFashion = pickFirstProduct(data.fashion, ["top", "outer", "bottom"]);
+
+        const renderMiniItem = (tag, item, tabTarget) => {
+            if (!item) {
+                return `<div class="exec-item-card" style="cursor:default;">
+                    <div class="exec-item-tag">${tag}</div>
+                    <div class="exec-item-name">추천 준비 중</div>
+                </div>`;
+            }
+            const dot = item.color_hex
+                ? `<span class="fashion-color" style="background:${escHtml(item.color_hex)};width:11px;height:11px;"></span>`
+                : "";
+            const priceText = typeof item.price === "number" ? `${fmt(item.price)}원` : "";
+            return `<button type="button" class="exec-item-card" data-jump-tab="${tabTarget}">
+                <div>
+                    <div class="exec-item-tag">${tag}</div>
+                    <div class="exec-item-brand">${escHtml(item.brand || "")}</div>
+                    <div class="exec-item-name">${dot}${escHtml(item.name || "")}</div>
+                </div>
+                ${priceText ? `<div class="exec-item-price">${priceText}</div>` : ""}
+            </button>`;
+        };
+
+        top2El.innerHTML =
+            renderMiniItem("💄 뷰티 TOP 1", topBeauty, "beauty") +
+            renderMiniItem("👗 패션 TOP 1", topFashion, "fashion");
+
+        top2El.querySelectorAll("[data-jump-tab]").forEach((btn) => {
+            btn.addEventListener("click", () => switchToTab(btn.dataset.jumpTab));
+        });
+    } catch {
+        if (!top2El) return;
+        top2El.innerHTML = `
+            <button type="button" class="exec-item-card" data-jump-tab="beauty">
+                <div class="exec-item-tag">💄 뷰티 추천</div>
+                <div class="exec-item-name">뷰티 탭에서 확인하기 →</div>
+            </button>
+            <button type="button" class="exec-item-card" data-jump-tab="fashion">
+                <div class="exec-item-tag">👗 패션 추천</div>
+                <div class="exec-item-name">패션 탭에서 확인하기 →</div>
+            </button>`;
+        top2El.querySelectorAll("[data-jump-tab]").forEach((btn) => {
+            btn.addEventListener("click", () => switchToTab(btn.dataset.jumpTab));
+        });
+    }
+}
+
+async function saveOrShareExecutiveSummary() {
+    const captureEl = $("#exec-summary-capture");
+    const btn = $("#save-summary-card-btn");
+    if (!captureEl || !btn || !analysisResult) return;
+
+    const originalText = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = "카드 생성 중...";
+
+    try {
+        if (typeof html2canvas !== "function") {
+            openShareModal();
+            return;
+        }
+        const canvas = await html2canvas(captureEl, {
+            scale: 2,
+            useCORS: true,
+            allowTaint: true,
+            backgroundColor: "#FFFFFF",
+        });
+
+        const filename = `personal_color_summary_${analysisResult.season_type || "card"}.png`;
+        const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
+
+        // Prefer native Web Share with image file when supported (mobile story-share friendly)
+        if (blob && navigator.canShare && typeof File === "function") {
+            const file = new File([blob], filename, { type: "image/png" });
+            if (navigator.canShare({ files: [file] })) {
+                try {
+                    const s = SM[analysisResult.season_type] || SM.spring_warm;
+                    await navigator.share({
+                        title: `나의 퍼스널컬러: ${analysisResult.season_detail || s.ko}`,
+                        text: analysisResult.one_line_conclusion || "Beauty AI Analyze 퍼스널컬러 요약 카드",
+                        files: [file],
+                    });
+                    gEvent("summary_card_share", { season_type: analysisResult.season_type });
+                    return;
+                } catch (shareErr) {
+                    if (shareErr && shareErr.name === "AbortError") return;
+                }
+            }
+        }
+
+        // Fallback: direct PNG download
+        const link = document.createElement("a");
+        link.download = filename;
+        link.href = canvas.toDataURL("image/png");
+        link.click();
+        gEvent("summary_card_download", { season_type: analysisResult.season_type });
+        btn.textContent = "저장 완료!";
+        setTimeout(() => { btn.textContent = originalText; }, 1800);
+        return;
+    } catch (e) {
+        alert("요약 카드 생성 중 오류가 발생했습니다: " + e.message);
+    } finally {
+        btn.disabled = false;
+        if (btn.textContent === "카드 생성 중...") btn.textContent = originalText;
+    }
 }
 
 // ─── Tab Renderer ───
@@ -927,8 +1293,7 @@ async function renderProducts(el, r, type) {
     el.innerHTML = `<div class="card"><div class="loading-content"><div class="spinner"></div></div></div>`;
     try {
         const gender = (document.getElementById("prof-gender") || {}).value || "";
-        const resp = await fetch(`/api/products/${r.season_type}?gender=${gender}`);
-        const data = await resp.json();
+        const data = await fetchSeasonProducts(r.season_type, gender);
         const products = data[type] || {};
         const cats = type === "beauty" ? BEAUTY_CATS : FASHION_CATS;
         let html = `<div class="card">
