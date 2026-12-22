@@ -1,0 +1,2 @@
+# Keep JSON product catalog data from skewing GitHub language statistics
+data/*.json linguist-vendored

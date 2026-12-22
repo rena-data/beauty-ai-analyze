@@ -1,19 +1,24 @@
-"""패션 매칭 분석 - 옷 사진 → 퍼스널컬러 궁합"""
+"""패션 매칭 분석 - 옷 사진 → 퍼스널컬러 궁합."""
 
-import io
-import json
-import os
-import time
+from __future__ import annotations
 
-from google import genai
-from google.genai import types
+from typing import Any
+
 from PIL import Image
 
-MODEL_CHAIN = [
-    "gemini-2.5-flash",
-    "gemini-2.5-flash-lite",
-    "gemini-2.0-flash",
-    "gemini-3-flash-preview",
+from .gemini_client import (
+    MODEL_CHAIN,
+    CallMetrics,
+    DomainValidationError,
+    generate_json_with_fallback,
+)
+from .schemas import FashionMatchResult
+
+__all__ = [
+    "FASHION_MATCH_PROMPT",
+    "MODEL_CHAIN",
+    "match_fashion",
+    "match_fashion_with_metrics",
 ]
 
 FASHION_MATCH_PROMPT = """이 옷/패션 아이템 사진을 분석하여 퍼스널컬러 매칭 결과를 JSON으로 반환하세요.
@@ -50,76 +55,32 @@ FASHION_MATCH_PROMPT = """이 옷/패션 아이템 사진을 분석하여 퍼스
   "verdict": "한 줄 매칭 결론"
 }}"""
 
-_current_key_index = 0
 
-def _get_api_keys():
-    keys = []
-    main = os.getenv("GOOGLE_API_KEY")
-    backup = os.getenv("GOOGLE_API_KEY_BACKUP")
-    if main: keys.append(main)
-    if backup: keys.append(backup)
-    if not keys: raise ValueError("GOOGLE_API_KEY 환경변수가 설정되지 않았습니다.")
-    return keys
+def _validate_fashion_result(data: dict[str, Any]) -> dict[str, Any]:
+    if data.get("no_fashion"):
+        raise DomainValidationError(data.get("reason", "옷을 인식하지 못했습니다."))
 
-def _get_client():
-    global _current_key_index
-    keys = _get_api_keys()
-    _current_key_index = _current_key_index % len(keys)
-    return genai.Client(api_key=keys[_current_key_index])
-
-def _switch_key():
-    global _current_key_index
-    keys = _get_api_keys()
-    if len(keys) > 1:
-        _current_key_index = (_current_key_index + 1) % len(keys)
-
-def _image_to_part(image: Image.Image) -> types.Part:
-    buf = io.BytesIO()
-    image.save(buf, format="JPEG")
-    return types.Part.from_bytes(data=buf.getvalue(), mime_type="image/jpeg")
-
-def _parse_json_response(text: str) -> dict:
-    text = text.strip()
-    if text.startswith("```"):
-        lines = text.split("\n")
-        text = "\n".join(lines[1:-1])
-    return json.loads(text)
+    validated = FashionMatchResult.model_validate(data)
+    return validated.model_dump(exclude_none=True)
 
 
-def match_fashion(image: Image.Image, season_type: str) -> dict:
-    """옷 사진 → 퍼스널컬러 매칭 분석"""
-    img_part = _image_to_part(image)
+def match_fashion_with_metrics(
+    image: Image.Image,
+    season_type: str,
+    **kwargs: Any,
+) -> tuple[dict[str, Any], CallMetrics]:
+    """옷 사진 → 퍼스널컬러 매칭 분석 후 (결과, 메트릭) 반환."""
     prompt = FASHION_MATCH_PROMPT.format(season_type=season_type)
-    last_err = None
+    return generate_json_with_fallback(
+        image=image,
+        prompt=prompt,
+        endpoint="fashion-match",
+        validator=_validate_fashion_result,
+        **kwargs,
+    )
 
-    for model in MODEL_CHAIN:
-        for attempt in range(2):
-            try:
-                client = _get_client()
-                response = client.models.generate_content(
-                    model=model,
-                    contents=[prompt, img_part],
-                    config=types.GenerateContentConfig(
-                        response_mime_type="application/json",
-                        temperature=0.0,
-                    ),
-                )
-                result = _parse_json_response(response.text)
 
-                if result.get("no_fashion"):
-                    raise ValueError(result.get("reason", "옷을 인식하지 못했습니다."))
-
-                return result
-
-            except ValueError:
-                raise
-            except Exception as e:
-                last_err = e
-                if "429" in str(e) or "RESOURCE_EXHAUSTED" in str(e):
-                    _switch_key()
-                if attempt < 1:
-                    time.sleep(3)
-                    continue
-                break
-
-    raise last_err or Exception("AI 서버가 응답하지 않습니다.")
+def match_fashion(image: Image.Image, season_type: str, **kwargs: Any) -> dict[str, Any]:
+    """하위 호환 래퍼: 패션 매칭 결과 dict만 반환."""
+    result, _ = match_fashion_with_metrics(image, season_type, **kwargs)
+    return result

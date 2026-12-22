@@ -1,31 +1,58 @@
-"""Beauty AI Analyze - FastAPI Backend"""
+"""Beauty AI Analyze - FastAPI Backend."""
 
+from __future__ import annotations
+
+import asyncio
+import base64
 import html
+import io
 import json
 import os
+import random
 import sys
-import time
-from collections import defaultdict
+import uuid
 from pathlib import Path
+from typing import Any
 
+import httpx
 from dotenv import load_dotenv
-from fastapi import FastAPI, File, Form, Request, UploadFile, HTTPException
+from fastapi import BackgroundTasks, FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse, HTMLResponse
-from PIL import Image
-import io
+from fastapi.staticfiles import StaticFiles
+from PIL import Image, UnidentifiedImageError
 
 # Project root
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT))
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 load_dotenv(ROOT / ".env")
 
-from analyzer.color_analyzer import analyze_image
-from analyzer.fashion_matcher import match_fashion
-from utils.image_utils import resize_for_analysis
-from utils.supabase_client import save_analysis, get_analysis, track_product_click, upload_report_image, cleanup_old_report_images
-import base64
+from analyzer.color_analyzer import analyze_image_with_metrics  # noqa: E402
+from analyzer.fashion_matcher import match_fashion_with_metrics  # noqa: E402
+from analyzer.gemini_client import (  # noqa: E402
+    MODEL_CHAIN,
+    DomainValidationError,
+    GeminiClientError,
+    KeyRotator,
+)
+from analyzer.schemas import VALID_SEASONS  # noqa: E402
+from utils.image_utils import assess_image_quality, resize_for_analysis  # noqa: E402
+from utils.logger import get_logger  # noqa: E402
+from utils.rate_limiter import RateLimiter, check_daily_limit, get_client_ip  # noqa: E402
+from utils.supabase_client import (  # noqa: E402
+    cleanup_old_report_images,
+    get_analysis,
+    get_today_analysis_count,
+    log_ai_call,
+    save_analysis,
+    track_product_click,
+    track_share_event,
+    upload_report_image,
+)
+from utils.supabase_client import is_configured as supabase_is_configured  # noqa: E402
+
+logger = get_logger("beauty_ai.api")
 
 app = FastAPI(title="Beauty AI Analyze API")
 
@@ -43,82 +70,116 @@ app.add_middleware(
     allow_headers=["Content-Type"],
 )
 
-
-# --- Rate Limiter (in-memory, per-IP) ---
-class RateLimiter:
-    """Simple in-memory sliding window rate limiter."""
-
-    def __init__(self):
-        self._hits: dict[str, list[float]] = defaultdict(list)
-        self._last_cleanup = time.time()
-
-    def is_allowed(self, key: str, max_requests: int, window_seconds: int) -> bool:
-        now = time.time()
-        # Periodically purge stale keys (every 5 minutes)
-        if now - self._last_cleanup > 300:
-            self._purge_stale(now, window_seconds)
-            self._last_cleanup = now
-        # Remove expired entries for this key
-        cutoff = now - window_seconds
-        self._hits[key] = [t for t in self._hits[key] if t > cutoff]
-        if len(self._hits[key]) >= max_requests:
-            return False
-        self._hits[key].append(now)
-        return True
-
-    def _purge_stale(self, now: float, default_window: int):
-        cutoff = now - default_window
-        stale = [k for k, v in self._hits.items() if not v or v[-1] < cutoff]
-        for k in stale:
-            del self._hits[k]
-
+VALID_GENDERS = frozenset({"", "female", "male"})
+VALID_SHARE_CHANNELS = frozenset({"kakao", "threads", "x", "facebook", "copy"})
+VALID_IMAGE_CONTENT_TYPES = frozenset({"image/jpeg", "image/png", "image/webp"})
+MAX_UPLOAD_BYTES = 10 * 1024 * 1024
+MAX_REPORT_IMAGE_BYTES = 5 * 1024 * 1024
+PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 
 _limiter = RateLimiter()
 
 
-def _get_client_ip(request: Request) -> str:
-    forwarded = request.headers.get("x-forwarded-for")
-    if forwarded:
-        return forwarded.split(",")[0].strip()
-    return request.client.host if request.client else "unknown"
+def _is_valid_uuid(value: str) -> bool:
+    try:
+        uuid.UUID(value)
+        return True
+    except (ValueError, AttributeError, TypeError):
+        return False
 
 
-def _check_rate_limit(request: Request, endpoint: str, max_requests: int, window_seconds: int):
-    ip = _get_client_ip(request)
+def _validate_gender(gender: str) -> str:
+    cleaned = (gender or "").strip().lower()
+    if cleaned not in VALID_GENDERS:
+        raise HTTPException(status_code=400, detail=f"잘못된 성별 값입니다: {gender}")
+    return cleaned
+
+
+def _open_uploaded_image(contents: bytes) -> Image.Image:
+    try:
+        image = Image.open(io.BytesIO(contents))
+        image.load()
+        return image
+    except (UnidentifiedImageError, OSError, ValueError) as exc:
+        logger.warning("invalid_uploaded_image", extra={"error": str(exc)})
+        raise HTTPException(
+            status_code=400,
+            detail="유효하지 않거나 손상된 이미지 파일입니다.",
+        ) from exc
+
+
+def _check_rate_limit(
+    request: Request,
+    endpoint: str,
+    max_requests: int,
+    window_seconds: int,
+) -> None:
+    ip = get_client_ip(request)
     key = f"{ip}:{endpoint}"
-    if not _limiter.is_allowed(key, max_requests, window_seconds):
+    decision = _limiter.check(key, max_requests, window_seconds)
+    if not decision.allowed:
         raise HTTPException(
             status_code=429,
             detail="요청이 너무 많습니다. 잠시 후 다시 시도해주세요.",
+            headers={"Retry-After": str(decision.retry_after)},
         )
+
+
+def _prepare_image_sync(contents: bytes) -> tuple[Image.Image, dict[str, Any]]:
+    image = _open_uploaded_image(contents)
+    quality = assess_image_quality(image)
+    resized = resize_for_analysis(image)
+    return resized, quality.model_dump()
+
 
 # Serve frontend
 FRONTEND = ROOT / "frontend"
-app.mount("/static", StaticFiles(directory=str(FRONTEND)), name="static")
+if FRONTEND.exists():
+    app.mount("/static", StaticFiles(directory=str(FRONTEND)), name="static")
+
+
+@app.get("/health")
+async def health() -> dict[str, Any]:
+    """서비스 상태 및 핵심 의존성 구성 여부 확인."""
+    rotator = KeyRotator()
+    return {
+        "status": "ok",
+        "gemini_keys_configured": rotator.key_count(),
+        "supabase_configured": supabase_is_configured(),
+        "model_chain": MODEL_CHAIN,
+    }
 
 
 @app.head("/")
-async def head_index():
-    """UptimeRobot 등 헬스체크용 HEAD 요청 허용"""
+async def head_index() -> HTMLResponse:
+    """UptimeRobot 등 헬스체크용 HEAD 요청 허용."""
     return HTMLResponse("")
 
 
 @app.get("/")
 async def index(share: str = ""):
-    if not share:
+    if not share or not _is_valid_uuid(share):
         return FileResponse(str(FRONTEND / "index.html"))
 
     # 공유 URL → 동적 OG 메타태그 삽입
-    analysis = get_analysis(share)
+    analysis = await asyncio.to_thread(get_analysis, share)
     if not analysis:
         return FileResponse(str(FRONTEND / "index.html"))
 
-    season_detail = html.escape(analysis.get("season_detail", "퍼스널컬러"))
-    conclusion = html.escape(analysis.get("one_line_conclusion", "AI 퍼스널컬러 무료 진단 받아보세요!"))
-    image_url = analysis.get("report_image_url", "")
-    share_url = f"https://beauty-ai-analyze.onrender.com/?share={share}"
+    season_detail = html.escape(str(analysis.get("season_detail") or "퍼스널컬러"), quote=True)
+    conclusion = html.escape(
+        str(analysis.get("one_line_conclusion") or "AI 퍼스널컬러 무료 진단 받아보세요!"),
+        quote=True,
+    )
+    raw_image_url = str(analysis.get("report_image_url") or "")
+    safe_image_url = (
+        html.escape(raw_image_url, quote=True)
+        if raw_image_url.startswith(("https://", "http://"))
+        else ""
+    )
+    safe_share_id = html.escape(share, quote=True)
+    share_url = f"https://beauty-ai-analyze.onrender.com/?share={safe_share_id}"
 
-    # 원본 HTML 읽어서 OG 태그 동적 삽입
     raw_html = (FRONTEND / "index.html").read_text(encoding="utf-8")
     og_tags = f"""
     <meta property="og:title" content="나의 퍼스널컬러는 {season_detail}!">
@@ -126,12 +187,12 @@ async def index(share: str = ""):
     <meta property="og:url" content="{share_url}">
     <meta name="twitter:title" content="나의 퍼스널컬러는 {season_detail}!">
     <meta name="twitter:description" content="{conclusion}">"""
-    if image_url:
+    if safe_image_url:
         og_tags += f"""
-    <meta property="og:image" content="{image_url}">
+    <meta property="og:image" content="{safe_image_url}">
     <meta property="og:image:width" content="800">
     <meta property="og:image:height" content="1200">
-    <meta name="twitter:image" content="{image_url}">
+    <meta name="twitter:image" content="{safe_image_url}">
     <meta name="twitter:card" content="summary_large_image">"""
 
     raw_html = raw_html.replace("</head>", og_tags + "\n</head>", 1)
@@ -139,124 +200,222 @@ async def index(share: str = ""):
 
 
 @app.post("/api/analyze")
-async def api_analyze(request: Request, file: UploadFile = File(...)):
-    """이미지 업로드 → 퍼스널컬러 + 얼굴 인상 분석"""
+async def api_analyze(
+    request: Request,
+    background_tasks: BackgroundTasks,
+    file: UploadFile = File(...),
+    gender: str = Form(""),
+):
+    """이미지 업로드 → 퍼스널컬러 + 얼굴 인상 분석."""
     _check_rate_limit(request, "analyze", max_requests=10, window_seconds=60)
-    if file.content_type not in ("image/jpeg", "image/png", "image/webp"):
+    clean_gender = _validate_gender(gender)
+
+    if not await asyncio.to_thread(check_daily_limit, get_today_analysis_count):
+        raise HTTPException(
+            status_code=429,
+            detail="일일 무료 분석 한도에 도달했습니다. 내일 다시 시도해주세요.",
+        )
+
+    if file.content_type not in VALID_IMAGE_CONTENT_TYPES:
         raise HTTPException(400, "지원하지 않는 이미지 형식입니다.")
 
     contents = await file.read()
-    if len(contents) > 10 * 1024 * 1024:
+    if len(contents) > MAX_UPLOAD_BYTES:
         raise HTTPException(400, "파일 크기가 10MB를 초과합니다.")
 
-    image = Image.open(io.BytesIO(contents))
-    resized = resize_for_analysis(image)
+    resized, quality_report = await asyncio.to_thread(_prepare_image_sync, contents)
 
     try:
-        result = analyze_image(resized)
-        # DB에 저장 (비동기, 실패해도 결과 반환)
-        analysis_id = save_analysis(result)
+        result, metrics = await asyncio.to_thread(analyze_image_with_metrics, resized)
+        background_tasks.add_task(log_ai_call, metrics.to_dict())
+
+        analysis_id = await asyncio.to_thread(save_analysis, result, clean_gender)
         if analysis_id:
             result["share_id"] = analysis_id
+        result["image_quality"] = quality_report
         return result
+    except DomainValidationError as exc:
+        err_metrics = getattr(exc, "metrics", None)
+        if err_metrics is not None:
+            background_tasks.add_task(log_ai_call, err_metrics.to_dict())
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     except HTTPException:
         raise
-    except Exception as e:
-        msg = str(e)
+    except GeminiClientError as exc:
+        background_tasks.add_task(log_ai_call, exc.metrics.to_dict())
+        msg = str(exc)
         if "429" in msg or "RESOURCE_EXHAUSTED" in msg:
-            raise HTTPException(429, "API 일일 사용량을 초과했습니다. 잠시 후 다시 시도해주세요.")
+            raise HTTPException(429, "API 일일 사용량을 초과했습니다. 잠시 후 다시 시도해주세요.") from exc
         if "503" in msg or "UNAVAILABLE" in msg:
-            raise HTTPException(503, "AI 서버가 일시적으로 과부하 상태입니다. 잠시 후 다시 시도해주세요.")
-        raise HTTPException(500, "분석 중 오류가 발생했습니다. 잠시 후 다시 시도해주세요.")
+            raise HTTPException(503, "AI 서버가 일시적으로 과부하 상태입니다. 잠시 후 다시 시도해주세요.") from exc
+        raise HTTPException(500, "분석 중 오류가 발생했습니다. 잠시 후 다시 시도해주세요.") from exc
+    except Exception as exc:
+        logger.error("api_analyze_unexpected_error", extra={"error": str(exc)})
+        msg = str(exc)
+        if "429" in msg or "RESOURCE_EXHAUSTED" in msg:
+            raise HTTPException(429, "API 일일 사용량을 초과했습니다. 잠시 후 다시 시도해주세요.") from exc
+        if "503" in msg or "UNAVAILABLE" in msg:
+            raise HTTPException(503, "AI 서버가 일시적으로 과부하 상태입니다. 잠시 후 다시 시도해주세요.") from exc
+        raise HTTPException(500, "분석 중 오류가 발생했습니다. 잠시 후 다시 시도해주세요.") from exc
 
 
 @app.post("/api/fashion-match")
-async def api_fashion_match(request: Request, file: UploadFile = File(...), season_type: str = Form("spring_warm")):
-    """옷 사진 업로드 → 퍼스널컬러 매칭 분석"""
+async def api_fashion_match(
+    request: Request,
+    background_tasks: BackgroundTasks,
+    file: UploadFile = File(...),
+    season_type: str = Form("spring_warm"),
+):
+    """옷 사진 업로드 → 퍼스널컬러 매칭 분석."""
     _check_rate_limit(request, "fashion-match", max_requests=10, window_seconds=60)
-    valid = ["spring_warm", "summer_cool", "autumn_warm", "winter_cool"]
-    if season_type not in valid:
+    if season_type not in VALID_SEASONS:
         raise HTTPException(400, f"잘못된 시즌 타입: {season_type}")
-    if file.content_type not in ("image/jpeg", "image/png", "image/webp"):
+    if file.content_type not in VALID_IMAGE_CONTENT_TYPES:
         raise HTTPException(400, "지원하지 않는 이미지 형식입니다.")
 
     contents = await file.read()
-    if len(contents) > 10 * 1024 * 1024:
+    if len(contents) > MAX_UPLOAD_BYTES:
         raise HTTPException(400, "파일 크기가 10MB를 초과합니다.")
 
-    image = Image.open(io.BytesIO(contents))
-    resized = resize_for_analysis(image)
+    resized, _ = await asyncio.to_thread(_prepare_image_sync, contents)
 
     try:
-        result = match_fashion(resized, season_type)
+        result, metrics = await asyncio.to_thread(match_fashion_with_metrics, resized, season_type)
+        background_tasks.add_task(log_ai_call, metrics.to_dict())
         return result
-    except Exception as e:
-        msg = str(e)
+    except DomainValidationError as exc:
+        err_metrics = getattr(exc, "metrics", None)
+        if err_metrics is not None:
+            background_tasks.add_task(log_ai_call, err_metrics.to_dict())
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except GeminiClientError as exc:
+        background_tasks.add_task(log_ai_call, exc.metrics.to_dict())
+        msg = str(exc)
         if "429" in msg or "RESOURCE_EXHAUSTED" in msg:
-            raise HTTPException(429, "API 일일 사용량을 초과했습니다. 잠시 후 다시 시도해주세요.")
+            raise HTTPException(429, "API 일일 사용량을 초과했습니다. 잠시 후 다시 시도해주세요.") from exc
         if "503" in msg or "UNAVAILABLE" in msg:
-            raise HTTPException(503, "AI 서버가 일시적으로 과부하 상태입니다. 잠시 후 다시 시도해주세요.")
-        raise HTTPException(500, "매칭 분석 중 오류가 발생했습니다. 잠시 후 다시 시도해주세요.")
+            raise HTTPException(503, "AI 서버가 일시적으로 과부하 상태입니다. 잠시 후 다시 시도해주세요.") from exc
+        raise HTTPException(500, "매칭 분석 중 오류가 발생했습니다. 잠시 후 다시 시도해주세요.") from exc
+    except Exception as exc:
+        logger.error("api_fashion_match_unexpected_error", extra={"error": str(exc)})
+        msg = str(exc)
+        if "429" in msg or "RESOURCE_EXHAUSTED" in msg:
+            raise HTTPException(429, "API 일일 사용량을 초과했습니다. 잠시 후 다시 시도해주세요.") from exc
+        if "503" in msg or "UNAVAILABLE" in msg:
+            raise HTTPException(503, "AI 서버가 일시적으로 과부하 상태입니다. 잠시 후 다시 시도해주세요.") from exc
+        raise HTTPException(500, "매칭 분석 중 오류가 발생했습니다. 잠시 후 다시 시도해주세요.") from exc
 
 
 @app.get("/api/share/{analysis_id}")
 async def get_shared_analysis(analysis_id: str):
-    """공유 URL로 분석 결과 조회"""
-    result = get_analysis(analysis_id)
+    """공유 URL로 분석 결과 조회."""
+    if not _is_valid_uuid(analysis_id):
+        raise HTTPException(400, "올바르지 않은 분석 ID 형식입니다.")
+    result = await asyncio.to_thread(get_analysis, analysis_id)
     if not result:
         raise HTTPException(404, "분석 결과를 찾을 수 없습니다.")
     return result
 
 
 @app.post("/api/upload-report-image")
-async def api_upload_report_image(request: Request, data: dict):
-    """클라이언트에서 생성한 리포트 이미지를 Supabase Storage에 업로드"""
+async def api_upload_report_image(request: Request, data: dict[str, Any]):
+    """클라이언트에서 생성한 리포트 이미지를 Supabase Storage에 업로드."""
     _check_rate_limit(request, "upload-report", max_requests=10, window_seconds=60)
-    analysis_id = data.get("analysis_id", "")
-    image_data = data.get("image_data", "")  # base64 data URL
+    analysis_id = str(data.get("analysis_id", "")).strip()
+    image_data = str(data.get("image_data", "")).strip()
     if not analysis_id or not image_data:
         raise HTTPException(400, "analysis_id와 image_data가 필요합니다.")
+    if not _is_valid_uuid(analysis_id):
+        raise HTTPException(400, "올바르지 않은 analysis_id 형식입니다.")
 
-    # data:image/png;base64,xxxx → bytes
     try:
         if "," in image_data:
             image_data = image_data.split(",", 1)[1]
-        image_bytes = base64.b64decode(image_data)
-    except Exception:
-        raise HTTPException(400, "이미지 데이터가 올바르지 않습니다.")
+        image_bytes = base64.b64decode(image_data, validate=True)
+    except Exception as exc:
+        raise HTTPException(400, "이미지 데이터가 올바르지 않습니다.") from exc
 
-    url = upload_report_image(analysis_id, image_bytes)
+    if len(image_bytes) > MAX_REPORT_IMAGE_BYTES:
+        raise HTTPException(400, "리포트 이미지 크기가 5MB를 초과합니다.")
+    if not image_bytes.startswith(PNG_MAGIC):
+        raise HTTPException(400, "PNG 형식의 리포트 이미지만 업로드할 수 있습니다.")
+
+    url = await asyncio.to_thread(upload_report_image, analysis_id, image_bytes)
     return {"ok": bool(url), "image_url": url or ""}
 
 
 @app.post("/api/track-click")
-async def api_track_click(request: Request, data: dict):
-    """제품 클릭 추적"""
+async def api_track_click(
+    request: Request,
+    background_tasks: BackgroundTasks,
+    data: dict[str, Any],
+):
+    """제품 클릭 추적."""
     _check_rate_limit(request, "track-click", max_requests=30, window_seconds=60)
-    track_product_click(
-        season_type=data.get("season_type", ""),
-        gender=data.get("gender", ""),
-        brand=data.get("brand", ""),
-        name=data.get("name", ""),
-        category=data.get("category", ""),
+    clean_gender = _validate_gender(str(data.get("gender", "")))
+    raw_analysis_id = data.get("analysis_id")
+    analysis_id: str | None = None
+    if raw_analysis_id:
+        candidate = str(raw_analysis_id).strip()
+        if _is_valid_uuid(candidate):
+            analysis_id = candidate
+
+    background_tasks.add_task(
+        track_product_click,
+        season_type=str(data.get("season_type", "")),
+        gender=clean_gender,
+        brand=str(data.get("brand", "")),
+        name=str(data.get("name", "")),
+        category=str(data.get("category", "")),
+        analysis_id=analysis_id,
+    )
+    return {"ok": True}
+
+
+@app.post("/api/track-share")
+async def api_track_share(
+    request: Request,
+    background_tasks: BackgroundTasks,
+    data: dict[str, Any],
+):
+    """SNS 공유 이벤트 추적."""
+    _check_rate_limit(request, "track-share", max_requests=30, window_seconds=60)
+    channel = str(data.get("channel", "")).strip().lower()
+    if channel not in VALID_SHARE_CHANNELS:
+        raise HTTPException(400, f"지원하지 않는 공유 채널입니다: {channel}")
+
+    raw_analysis_id = data.get("analysis_id")
+    analysis_id: str | None = None
+    if raw_analysis_id:
+        candidate = str(raw_analysis_id).strip()
+        if not _is_valid_uuid(candidate):
+            raise HTTPException(400, "올바르지 않은 analysis_id 형식입니다.")
+        analysis_id = candidate
+
+    season_type = str(data.get("season_type", "")).strip()
+    if season_type and season_type not in VALID_SEASONS:
+        season_type = ""
+
+    background_tasks.add_task(
+        track_share_event,
+        analysis_id=analysis_id,
+        channel=channel,
+        season_type=season_type,
     )
     return {"ok": True}
 
 
 @app.get("/api/products/{season_type}")
 async def get_products(season_type: str, gender: str = ""):
-    """시즌별 뷰티/패션 제품 추천 (gender: female, male, 빈값=유니섹스)"""
-    valid = ["spring_warm", "summer_cool", "autumn_warm", "winter_cool"]
-    if season_type not in valid:
+    """시즌별 뷰티/패션 제품 추천 (gender: female, male, 빈값=유니섹스)."""
+    if season_type not in VALID_SEASONS:
         raise HTTPException(400, f"잘못된 시즌 타입: {season_type}")
+    clean_gender = _validate_gender(gender)
 
     data_dir = ROOT / "data"
+    beauty_file = f"beauty_products_{clean_gender}.json" if clean_gender else "beauty_products.json"
+    fashion_file = f"fashion_products_{clean_gender}.json" if clean_gender else "fashion_products.json"
 
-    # 성별별 파일 선택
-    beauty_file = f"beauty_products_{gender}.json" if gender else "beauty_products.json"
-    fashion_file = f"fashion_products_{gender}.json" if gender else "fashion_products.json"
-
-    # 성별 파일 없으면 기본 파일 사용
     beauty_path = data_dir / beauty_file
     if not beauty_path.exists():
         beauty_path = data_dir / "beauty_products.json"
@@ -264,9 +423,9 @@ async def get_products(season_type: str, gender: str = ""):
     if not fashion_path.exists():
         fashion_path = data_dir / "fashion_products.json"
 
-    with open(beauty_path, "r", encoding="utf-8") as f:
+    with open(beauty_path, encoding="utf-8") as f:
         beauty = json.load(f)
-    with open(fashion_path, "r", encoding="utf-8") as f:
+    with open(fashion_path, encoding="utf-8") as f:
         fashion = json.load(f)
 
     return {
@@ -277,32 +436,30 @@ async def get_products(season_type: str, gender: str = ""):
 
 @app.get("/api/quiz")
 async def get_quiz(count: int = 5):
-    """퍼스널컬러 퀴즈 랜덤 출제"""
-    import random
+    """퍼스널컬러 퀴즈 랜덤 출제."""
     data_dir = ROOT / "data"
-    with open(data_dir / "quiz_data.json", "r", encoding="utf-8") as f:
+    with open(data_dir / "quiz_data.json", encoding="utf-8") as f:
         data = json.load(f)
     questions = data.get("questions", [])
-    count = min(count, len(questions))
+    count = max(1, min(count, len(questions)))
     selected = random.sample(questions, count)
-    # 정답 제거해서 클라이언트에 전달
-    sanitized = []
-    for q in selected:
-        sanitized.append({
+    sanitized = [
+        {
             "id": q.get("id"),
             "celebrity": q.get("celebrity"),
             "hint": q.get("hint"),
             "detail": q.get("detail"),
-            "options": ["spring_warm", "summer_cool", "autumn_warm", "winter_cool"],
-        })
+            "options": list(VALID_SEASONS),
+        }
+        for q in selected
+    ]
     return {"questions": sanitized}
 
 
 @app.post("/api/contact")
-async def api_contact(request: Request, data: dict):
-    """문의 접수 프록시 - Apps Script + Slack으로 전달 (시크릿 서버에서만 관리)"""
+async def api_contact(request: Request, data: dict[str, Any]):
+    """문의 접수 프록시 - Apps Script + Slack으로 전달 (시크릿 서버에서만 관리)."""
     _check_rate_limit(request, "contact", max_requests=5, window_seconds=60)
-    import httpx
     sheet_url = os.getenv("CONTACT_SHEET_URL", "")
     slack_url = os.getenv("CONTACT_SLACK_URL", "")
 
@@ -314,21 +471,33 @@ async def api_contact(request: Request, data: dict):
     try:
         async with httpx.AsyncClient() as client:
             if sheet_url:
-                await client.post(sheet_url, json={"email": email, "type": msg_type or subject, "content": content, "subject": subject}, timeout=10)
+                await client.post(
+                    sheet_url,
+                    json={
+                        "email": email,
+                        "type": msg_type or subject,
+                        "content": content,
+                        "subject": subject,
+                    },
+                    timeout=10,
+                )
             if slack_url:
-                text = f"📩 *문의 접수*\n*From:* {email}\n*유형:* {msg_type or subject}\n*내용:* {content}"
+                text = (
+                    f"📩 *문의 접수*\n*From:* {email}\n"
+                    f"*유형:* {msg_type or subject}\n*내용:* {content}"
+                )
                 await client.post(slack_url, json={"text": text}, timeout=10)
-    except Exception:
-        pass
+    except Exception as exc:
+        logger.warning("contact_webhook_failed", extra={"error": str(exc)})
 
     return {"ok": True}
 
 
 @app.get("/api/palettes/{season_type}")
 async def get_palette(season_type: str):
-    """시즌별 컬러 팔레트"""
+    """시즌별 컬러 팔레트."""
     data_dir = ROOT / "data"
-    with open(data_dir / "color_palettes.json", "r", encoding="utf-8") as f:
+    with open(data_dir / "color_palettes.json", encoding="utf-8") as f:
         palettes = json.load(f)
 
     palette = palettes.get(season_type)
@@ -339,9 +508,9 @@ async def get_palette(season_type: str):
 
 @app.get("/api/cleanup-reports")
 async def api_cleanup_reports(days: int = 30, key: str = ""):
-    """30일 이상 지난 리포트 이미지 정리 (외부 cron 호출용)"""
+    """30일 이상 지난 리포트 이미지 정리 (외부 cron 호출용)."""
     secret = os.getenv("CLEANUP_SECRET", "")
     if not secret or key != secret:
         raise HTTPException(403, "Unauthorized")
-    deleted = cleanup_old_report_images(days)
+    deleted = await asyncio.to_thread(cleanup_old_report_images, days)
     return {"deleted": deleted}
