@@ -144,6 +144,13 @@ class TestAdminPeriodSelectorAndCsvExport:
         assert "[Top Clicked Products]" in body
         assert "innerHTML" not in body
 
+        # Stale-response & AbortController race-condition guard
+        assert "activeRequestId" in body
+        assert "reqId !== activeRequestId" in body
+        assert "reqId === activeRequestId" in body
+        assert "AbortController" in body
+        assert "AbortError" in body
+
 
 class TestMobileStickyCtaBar:
     def test_index_css_and_js_wire_mobile_sticky_cta(

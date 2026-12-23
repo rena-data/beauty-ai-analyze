@@ -483,6 +483,8 @@
       const statusBar = document.getElementById("status-bar");
       const configBadge = document.getElementById("config-badge");
       let lastLoadedMetrics = null;
+      let activeRequestId = 0;
+      let activeAbortController = null;
 
       const kpiCalls = document.getElementById("kpi-calls");
       const kpiSuccess = document.getElementById("kpi-success");
@@ -690,15 +692,27 @@
           return;
         }
 
+        const reqId = ++activeRequestId;
+        if (activeAbortController) {
+          activeAbortController.abort();
+        }
+        const controller = typeof AbortController === "function" ? new AbortController() : null;
+        activeAbortController = controller;
+
         loadBtn.disabled = true;
-        setStatus("메트릭을 불러오는 중입니다...", "");
+        setStatus("최근 " + days + "일 메트릭을 불러오는 중입니다...", "");
 
         try {
-          const resp = await fetch("/api/admin/metrics?days=" + encodeURIComponent(days), {
+          const fetchOpts = {
             method: "GET",
             headers: { "X-Admin-Key": adminKey },
             cache: "no-store",
-          });
+          };
+          if (controller) {
+            fetchOpts.signal = controller.signal;
+          }
+          const resp = await fetch("/api/admin/metrics?days=" + encodeURIComponent(days), fetchOpts);
+          if (reqId !== activeRequestId) return;
 
           if (!resp.ok) {
             let detail = "HTTP " + resp.status;
@@ -710,12 +724,14 @@
             } catch (_) {
               // ignore JSON parse errors
             }
+            if (reqId !== activeRequestId) return;
             setBadge("오류 (" + resp.status + ")", "err");
             setStatus("조회 실패: " + detail, "err");
             return;
           }
 
           const data = await resp.json();
+          if (reqId !== activeRequestId) return;
           const dailyHealth = Array.isArray(data.daily_health) ? data.daily_health : [];
           const modelStats = Array.isArray(data.model_stats) ? data.model_stats : [];
           const conversionFunnel = Array.isArray(data.conversion_funnel) ? data.conversion_funnel : [];
@@ -806,10 +822,14 @@
           exportCsvBtn.disabled = false;
           setStatus("최근 " + (data.days ?? days) + "일 메트릭 로드 완료 (" + nowText + ")", "ok");
         } catch (err) {
+          if (reqId !== activeRequestId || (err && err.name === "AbortError")) return;
           setBadge("네트워크 오류", "err");
           setStatus("네트워크 오류가 발생했습니다: " + String(err), "err");
         } finally {
-          loadBtn.disabled = false;
+          if (reqId === activeRequestId) {
+            loadBtn.disabled = false;
+            activeAbortController = null;
+          }
         }
       }
 
@@ -834,6 +854,12 @@
       });
       exportCsvBtn.addEventListener("click", exportMetricsCsv);
       clearBtn.addEventListener("click", function () {
+        activeRequestId += 1;
+        if (activeAbortController) {
+          activeAbortController.abort();
+          activeAbortController = null;
+        }
+        loadBtn.disabled = false;
         keyInput.value = "";
         lastLoadedMetrics = null;
         exportCsvBtn.disabled = true;
