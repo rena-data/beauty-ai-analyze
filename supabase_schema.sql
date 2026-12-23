@@ -52,8 +52,12 @@ CREATE TABLE IF NOT EXISTS ai_call_logs (
   latency_ms INT DEFAULT 0,
   status TEXT NOT NULL,
   error_type TEXT,
+  prompt_version TEXT DEFAULT 'v2.1',
   created_at TIMESTAMPTZ DEFAULT NOW()
 );
+
+-- 기존 배포 환경 마이그레이션용 (이미 존재하면 무시)
+ALTER TABLE ai_call_logs ADD COLUMN IF NOT EXISTS prompt_version TEXT DEFAULT 'v2.1';
 
 CREATE INDEX IF NOT EXISTS idx_ai_call_logs_created_at ON ai_call_logs (created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_ai_call_logs_model_used ON ai_call_logs (model_used);

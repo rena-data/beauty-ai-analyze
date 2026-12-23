@@ -37,6 +37,7 @@ from analyzer.gemini_client import (  # noqa: E402
     DomainValidationError,
     GeminiClientError,
     KeyRotator,
+    get_prompt_version,
 )
 from analyzer.schemas import VALID_SEASONS  # noqa: E402
 from utils.affiliate import (  # noqa: E402
@@ -172,6 +173,7 @@ async def health() -> dict[str, Any]:
         "gemini_keys_configured": rotator.key_count(),
         "supabase_configured": supabase_is_configured(),
         "model_chain": MODEL_CHAIN,
+        "prompt_version": get_prompt_version(),
     }
 
 

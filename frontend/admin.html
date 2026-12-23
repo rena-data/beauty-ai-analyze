@@ -167,6 +167,37 @@
       background: var(--border);
     }
 
+    .period-toggle {
+      display: inline-flex;
+      gap: 4px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 3px;
+      height: 38px;
+      align-items: center;
+    }
+
+    .period-btn {
+      height: 30px;
+      padding: 0 12px;
+      border-radius: 6px;
+      background: transparent;
+      color: var(--muted);
+      font-size: 0.82rem;
+      font-weight: 600;
+    }
+
+    .period-btn:hover {
+      background: var(--surface-alt);
+      color: var(--text);
+    }
+
+    .period-btn.active {
+      background: var(--accent);
+      color: #08101c;
+    }
+
     .status-bar {
       min-height: 24px;
       margin-bottom: 16px;
@@ -305,7 +336,16 @@
           <option value="90">최근 90일</option>
         </select>
       </div>
+      <div class="field compact" style="flex: 0 0 auto;">
+        <label>빠른 기간 선택</label>
+        <div id="period-toggle" class="period-toggle" role="group" aria-label="조회 기간 빠른 선택">
+          <button type="button" class="period-btn" data-days="7" aria-pressed="false">7일</button>
+          <button type="button" class="period-btn active" data-days="14" aria-pressed="true">14일</button>
+          <button type="button" class="period-btn" data-days="30" aria-pressed="false">30일</button>
+        </div>
+      </div>
       <button id="load-btn" type="submit">메트릭 불러오기</button>
+      <button id="export-csv-btn" type="button" class="secondary" disabled>⬇️ CSV 내보내기</button>
       <button id="clear-btn" type="button" class="secondary">키 지우기</button>
     </form>
 
@@ -437,9 +477,12 @@
       const keyInput = document.getElementById("admin-key");
       const daysSelect = document.getElementById("days-select");
       const loadBtn = document.getElementById("load-btn");
+      const exportCsvBtn = document.getElementById("export-csv-btn");
       const clearBtn = document.getElementById("clear-btn");
+      const periodBtns = Array.from(document.querySelectorAll(".period-btn"));
       const statusBar = document.getElementById("status-bar");
       const configBadge = document.getElementById("config-badge");
+      let lastLoadedMetrics = null;
 
       const kpiCalls = document.getElementById("kpi-calls");
       const kpiSuccess = document.getElementById("kpi-success");
@@ -548,10 +591,100 @@
         }
       }
 
-      async function fetchMetrics(event) {
-        event.preventDefault();
+      function syncPeriodButtons(daysValue) {
+        const target = String(daysValue);
+        periodBtns.forEach(function (btn) {
+          const isActive = btn.dataset.days === target;
+          btn.classList.toggle("active", isActive);
+          btn.setAttribute("aria-pressed", isActive ? "true" : "false");
+        });
+      }
+
+      function escapeCsvCell(value) {
+        if (value === null || value === undefined) return "";
+        let str = String(value);
+        if (/^[=+\-@\t\r]/.test(str)) {
+          str = "'" + str;
+        }
+        if (/[",\r\n]/.test(str)) {
+          str = '"' + str.replace(/"/g, '""') + '"';
+        }
+        return str;
+      }
+
+      function buildMetricsCsv(data) {
+        const lines = [];
+        const pushRow = function (cells) {
+          lines.push(cells.map(escapeCsvCell).join(","));
+        };
+
+        const dailyHealth = Array.isArray(data.daily_health) ? data.daily_health : [];
+        const topProducts = data.affiliate_ctr && Array.isArray(data.affiliate_ctr.top_products)
+          ? data.affiliate_ctr.top_products
+          : [];
+
+        pushRow(["[Daily AI Health]"]);
+        pushRow(["Date", "Calls", "Success Rate (%)", "Fallback Rate (%)", "P50 Latency (ms)", "P95 Latency (ms)"]);
+        dailyHealth.forEach(function (r) {
+          pushRow([
+            r.date ?? "",
+            r.total_calls ?? "",
+            r.success_rate_pct ?? "",
+            r.fallback_rate_pct ?? "",
+            r.p50_latency_ms ?? "",
+            r.p95_latency_ms ?? "",
+          ]);
+        });
+
+        lines.push("");
+        pushRow(["[Top Clicked Products]"]);
+        pushRow(["Rank", "Brand", "Product", "Category", "Season", "Clicks", "Share (%)", "CTR (%)"]);
+        topProducts.forEach(function (item, idx) {
+          pushRow([
+            idx + 1,
+            item.brand ?? "",
+            item.name ?? "",
+            item.category ?? "",
+            item.season_type ?? "",
+            item.clicks ?? "",
+            item.share_pct ?? "",
+            item.ctr_pct ?? "",
+          ]);
+        });
+
+        return "\uFEFF" + lines.join("\r\n");
+      }
+
+      function exportMetricsCsv() {
+        if (!lastLoadedMetrics) {
+          setStatus("내보낼 메트릭 데이터가 없습니다. 먼저 메트릭을 불러오세요.", "err");
+          return;
+        }
+        const csvContent = buildMetricsCsv(lastLoadedMetrics);
+        const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+        const url = URL.createObjectURL(blob);
+        const days = lastLoadedMetrics.days ?? daysSelect.value;
+        const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, "");
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "beauty-ai-metrics-" + days + "d-" + stamp + ".csv";
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        setStatus("CSV 파일(" + a.download + ")을 내보냈습니다.", "ok");
+      }
+
+      async function fetchMetrics(event, overrideDays) {
+        if (event && typeof event.preventDefault === "function") {
+          event.preventDefault();
+        }
         const adminKey = keyInput.value;
+        if (overrideDays !== undefined && overrideDays !== null) {
+          daysSelect.value = String(overrideDays);
+        }
         const days = daysSelect.value;
+        syncPeriodButtons(days);
         if (!adminKey) {
           setStatus("Admin Key를 입력해주세요.", "err");
           return;
@@ -669,6 +802,8 @@
           );
 
           const nowText = new Date().toLocaleTimeString("ko-KR");
+          lastLoadedMetrics = data;
+          exportCsvBtn.disabled = false;
           setStatus("최근 " + (data.days ?? days) + "일 메트릭 로드 완료 (" + nowText + ")", "ok");
         } catch (err) {
           setBadge("네트워크 오류", "err");
@@ -679,8 +814,29 @@
       }
 
       form.addEventListener("submit", fetchMetrics);
+      daysSelect.addEventListener("change", function () {
+        syncPeriodButtons(daysSelect.value);
+        if (keyInput.value) {
+          fetchMetrics(null, daysSelect.value);
+        }
+      });
+      periodBtns.forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          const targetDays = btn.dataset.days;
+          daysSelect.value = targetDays;
+          syncPeriodButtons(targetDays);
+          if (keyInput.value) {
+            fetchMetrics(null, targetDays);
+          } else {
+            setStatus("최근 " + targetDays + "일 기간을 선택했습니다. Admin Key를 입력 후 조회하세요.", "");
+          }
+        });
+      });
+      exportCsvBtn.addEventListener("click", exportMetricsCsv);
       clearBtn.addEventListener("click", function () {
         keyInput.value = "";
+        lastLoadedMetrics = null;
+        exportCsvBtn.disabled = true;
         kpiCalls.textContent = "-";
         kpiSuccess.textContent = "-";
         kpiAnalyses.textContent = "-";
