@@ -8,7 +8,7 @@ import os
 import re
 import time
 from collections.abc import Callable
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from typing import Any
 
 from google import genai
@@ -30,6 +30,14 @@ MODEL_CHAIN: list[str] = [
 
 MAX_RETRIES = 2
 RETRY_DELAY = 3.0
+
+DEFAULT_PROMPT_VERSION = "v2.1"
+PROMPT_VERSION: str = os.getenv("BEAUTY_PROMPT_VERSION", DEFAULT_PROMPT_VERSION).strip() or DEFAULT_PROMPT_VERSION
+
+
+def get_prompt_version() -> str:
+    """Return active prompt version (BEAUTY_PROMPT_VERSION env or default 'v2.1')."""
+    return os.getenv("BEAUTY_PROMPT_VERSION", "").strip() or PROMPT_VERSION
 
 
 class DomainValidationError(ValueError):
@@ -57,6 +65,7 @@ class CallMetrics:
     latency_ms: int = 0
     status: str = "error"
     error_type: str | None = None
+    prompt_version: str = field(default_factory=get_prompt_version)
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)

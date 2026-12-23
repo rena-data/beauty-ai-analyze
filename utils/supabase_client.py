@@ -202,25 +202,54 @@ def track_share_event(
         return False
 
 
+def _is_missing_prompt_version_column_error(exc: Exception) -> bool:
+    """Return True when DB error indicates `prompt_version` column does not exist yet."""
+    msg = str(exc).lower()
+    if "prompt_version" not in msg:
+        return False
+    return any(
+        token in msg
+        for token in ("column", "schema", "pgrst204", "42703", "does not exist", "could not find")
+    )
+
+
 def log_ai_call(metrics: dict[str, Any]) -> bool:
     """AI 호출 관측성 로그 기록 (BackgroundTasks 비동기 실행용)."""
     client = get_client()
     if not client:
         return False
+    prompt_version = (
+        str(metrics.get("prompt_version") or "").strip()
+        or os.getenv("BEAUTY_PROMPT_VERSION", "").strip()
+        or "v2.1"
+    )
+    row: dict[str, Any] = {
+        "endpoint": metrics.get("endpoint", "unknown"),
+        "model_used": metrics.get("model_used"),
+        "model_index": metrics.get("model_index", -1),
+        "key_slot": metrics.get("key_slot", 0),
+        "attempts": metrics.get("attempts", 0),
+        "latency_ms": metrics.get("latency_ms", 0),
+        "status": metrics.get("status", "error"),
+        "error_type": metrics.get("error_type"),
+        "prompt_version": prompt_version,
+    }
     try:
-        row = {
-            "endpoint": metrics.get("endpoint", "unknown"),
-            "model_used": metrics.get("model_used"),
-            "model_index": metrics.get("model_index", -1),
-            "key_slot": metrics.get("key_slot", 0),
-            "attempts": metrics.get("attempts", 0),
-            "latency_ms": metrics.get("latency_ms", 0),
-            "status": metrics.get("status", "error"),
-            "error_type": metrics.get("error_type"),
-        }
         client.table("ai_call_logs").insert(row).execute()
         return True
     except Exception as exc:
+        if _is_missing_prompt_version_column_error(exc):
+            fallback_row = {k: v for k, v in row.items() if k != "prompt_version"}
+            try:
+                client.table("ai_call_logs").insert(fallback_row).execute()
+                logger.info(
+                    "supabase_log_ai_call_fallback_without_prompt_version",
+                    extra={"prompt_version": prompt_version},
+                )
+                return True
+            except Exception as fallback_exc:
+                logger.warning("supabase_log_ai_call_failed", extra={"error": str(fallback_exc)})
+                return False
         logger.warning("supabase_log_ai_call_failed", extra={"error": str(exc)})
         return False
 

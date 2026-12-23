@@ -30,10 +30,20 @@ document.addEventListener("DOMContentLoaded", () => {
     const resetBtn = $("#reset-btn");
     const dlBtn = $("#download-report-btn");
     const shareBtn = $("#share-btn");
+    const mobileStoryBtn = $("#mobile-cta-story-btn");
+    const mobileFashionBtn = $("#mobile-cta-fashion-btn");
+    const mobileShareBtn = $("#mobile-cta-share-btn");
     if (analyzeBtn) analyzeBtn.addEventListener("click", runAnalysis);
     if (resetBtn) resetBtn.addEventListener("click", resetAll);
     if (dlBtn) dlBtn.addEventListener("click", downloadReport);
     if (shareBtn) shareBtn.addEventListener("click", openShareModal);
+    if (mobileStoryBtn) mobileStoryBtn.addEventListener("click", saveOrShareExecutiveSummary);
+    if (mobileFashionBtn) mobileFashionBtn.addEventListener("click", () => {
+        switchToTab("fashion-match");
+        const tabsEl = $("#tabs");
+        if (tabsEl) tabsEl.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+    if (mobileShareBtn) mobileShareBtn.addEventListener("click", openShareModal);
     const shareModalClose = $("#share-modal-close");
     const shareModalOverlay = $("#share-modal-overlay");
     if (shareModalClose) shareModalClose.addEventListener("click", closeShareModal);
@@ -541,6 +551,7 @@ async function runAnalysis() {
     $("#upload-section").classList.add("hidden");
     $("#loading-section").classList.remove("hidden");
     $("#results-section").classList.add("hidden");
+    setMobileStickyCtaVisible(false);
     hideError();
 
     // 로딩 스텝 애니메이션
@@ -607,8 +618,15 @@ function resetAll() {
     }
     $("#upload-section").classList.remove("hidden");
     $("#results-section").classList.add("hidden");
+    setMobileStickyCtaVisible(false);
     $("#analyze-btn").disabled = true;
     hideError();
+}
+
+function setMobileStickyCtaVisible(visible) {
+    const bar = $("#mobile-sticky-cta");
+    if (bar) bar.classList.toggle("hidden", !visible);
+    document.body.classList.toggle("has-mobile-cta", Boolean(visible));
 }
 
 // ─── Error ───
@@ -720,6 +738,7 @@ function renderResults() {
     renderExecutiveSummaryCard(r, s, conf, g, detail, conclusion);
 
     $("#results-section").classList.remove("hidden");
+    setMobileStickyCtaVisible(true);
     // 공유 버튼 표시
     const shareWrap = $("#share-wrap");
     if (shareWrap) shareWrap.style.display = "inline-block";
