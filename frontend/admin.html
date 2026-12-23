@@ -403,6 +403,32 @@
         </table>
       </div>
     </section>
+
+    <section class="panel" aria-label="추천 클릭 및 CTR 분석">
+      <div class="panel-head">
+        <h2>🛍️ 추천 클릭 · CTR</h2>
+        <span id="affiliate-ctr-meta" class="panel-meta">전체 CTR - · 총 클릭 -</span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Brand</th>
+              <th>Product</th>
+              <th>Category</th>
+              <th>Season</th>
+              <th class="num">Clicks</th>
+              <th class="num">Share (%)</th>
+              <th class="num">CTR (%)</th>
+            </tr>
+          </thead>
+          <tbody id="affiliate-ctr-body">
+            <tr class="empty-row"><td colspan="8">추천 클릭 데이터가 없습니다.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
   </div>
 
   <script>
@@ -423,6 +449,8 @@
       const dailyBody = document.getElementById("daily-health-body");
       const modelBody = document.getElementById("model-stats-body");
       const funnelBody = document.getElementById("conversion-funnel-body");
+      const affiliateCtrBody = document.getElementById("affiliate-ctr-body");
+      const affiliateCtrMeta = document.getElementById("affiliate-ctr-meta");
 
       function fmtNum(val) {
         if (val === null || val === undefined || val === "") return "-";
@@ -558,6 +586,12 @@
           const dailyHealth = Array.isArray(data.daily_health) ? data.daily_health : [];
           const modelStats = Array.isArray(data.model_stats) ? data.model_stats : [];
           const conversionFunnel = Array.isArray(data.conversion_funnel) ? data.conversion_funnel : [];
+          const affiliateCtr = data.affiliate_ctr && typeof data.affiliate_ctr === "object"
+            ? data.affiliate_ctr
+            : null;
+          const topProducts = affiliateCtr && Array.isArray(affiliateCtr.top_products)
+            ? affiliateCtr.top_products
+            : [];
 
           if (data.configured) {
             setBadge("Supabase 연결됨", "ok");
@@ -609,6 +643,31 @@
             "전환 퍼널 데이터가 없습니다."
           );
 
+          if (affiliateCtr) {
+            affiliateCtrMeta.textContent =
+              "전체 CTR " + fmtPct(affiliateCtr.ctr_pct) + " · 총 클릭 " + fmtNum(affiliateCtr.total_clicks);
+          } else {
+            affiliateCtrMeta.textContent = "전체 CTR - · 총 클릭 -";
+          }
+
+          renderRows(
+            affiliateCtrBody,
+            topProducts.map(function (item, idx) {
+              return Object.assign({ rank: idx + 1 }, item);
+            }),
+            [
+              { format: function (r) { return String(r.rank ?? "-"); } },
+              { format: function (r) { return String(r.brand ?? "-"); } },
+              { format: function (r) { return String(r.name ?? "-"); } },
+              { format: function (r) { return String(r.category ?? "-"); } },
+              { format: function (r) { return String(r.season_type ?? "-"); } },
+              { numeric: true, format: function (r) { return fmtNum(r.clicks); } },
+              { numeric: true, format: function (r) { return fmtPct(r.share_pct); } },
+              { numeric: true, format: function (r) { return fmtPct(r.ctr_pct); } },
+            ],
+            "추천 클릭 데이터가 없습니다."
+          );
+
           const nowText = new Date().toLocaleTimeString("ko-KR");
           setStatus("최근 " + (data.days ?? days) + "일 메트릭 로드 완료 (" + nowText + ")", "ok");
         } catch (err) {
@@ -629,6 +688,8 @@
         renderEmpty(dailyBody, 6, "데이터가 없습니다.");
         renderEmpty(modelBody, 6, "데이터가 없습니다.");
         renderEmpty(funnelBody, 6, "데이터가 없습니다.");
+        renderEmpty(affiliateCtrBody, 8, "추천 클릭 데이터가 없습니다.");
+        affiliateCtrMeta.textContent = "전체 CTR - · 총 클릭 -";
         setBadge("대기 중", "");
         setStatus("세션 키와 화면 데이터를 초기화했습니다.", "");
       });

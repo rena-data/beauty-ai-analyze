@@ -12,6 +12,7 @@ import os
 import random
 import sys
 import uuid
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -38,6 +39,12 @@ from analyzer.gemini_client import (  # noqa: E402
     KeyRotator,
 )
 from analyzer.schemas import VALID_SEASONS  # noqa: E402
+from utils.affiliate import (  # noqa: E402
+    COUPANG_PARTNER_BASE_URL,
+    build_affiliate_url,
+    enrich_product_catalog,
+    summarize_click_ctr,
+)
 from utils.image_utils import assess_image_quality, resize_for_analysis  # noqa: E402
 from utils.logger import get_logger  # noqa: E402
 from utils.rate_limiter import RateLimiter, check_daily_limit, get_client_ip  # noqa: E402
@@ -45,6 +52,7 @@ from utils.supabase_client import (  # noqa: E402
     cleanup_old_report_images,
     get_analysis,
     get_observability_metrics,
+    get_recent_product_clicks,
     get_today_analysis_count,
     log_ai_call,
     save_analysis,
@@ -442,8 +450,33 @@ async def get_products(season_type: str, gender: str = ""):
         fashion = json.load(f)
 
     return {
-        "beauty": beauty.get(season_type, {}),
-        "fashion": fashion.get(season_type, {}),
+        "beauty": enrich_product_catalog(beauty.get(season_type, {}), season_type=season_type),
+        "fashion": enrich_product_catalog(fashion.get(season_type, {}), season_type=season_type),
+    }
+
+
+@app.get("/api/affiliate/link")
+async def get_affiliate_link(
+    url: str,
+    source: str = "beauty_ai",
+    medium: str = "recommendation",
+    campaign: str = "personal_color",
+    content: str | None = None,
+) -> dict[str, Any]:
+    """아웃바운드 제품 URL에 안전한 UTM 파라미터 및 선택적 제휴 파트너 링크 적용."""
+    try:
+        affiliate_url = build_affiliate_url(
+            url,
+            source=source,
+            medium=medium,
+            campaign=campaign,
+            content=content,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {
+        "url": affiliate_url,
+        "partner_enabled": affiliate_url.startswith(COUPANG_PARTNER_BASE_URL + "?"),
     }
 
 
@@ -542,17 +575,45 @@ async def admin_page():
     return FileResponse(str(admin_html))
 
 
+def _sum_analyses_in_window(funnel_rows: list[Any], days: int) -> int:
+    """클릭 조회 윈도우(최근 N일 UTC)와 동일한 날짜 범위의 분석 건수만 합산."""
+    cutoff_date = (datetime.now(UTC) - timedelta(days=days)).date()
+    total = 0
+    for row in funnel_rows:
+        if not isinstance(row, dict):
+            continue
+        raw_date = row.get("date")
+        if not raw_date:
+            continue
+        try:
+            row_date = date.fromisoformat(str(raw_date)[:10])
+        except ValueError:
+            continue
+        if row_date >= cutoff_date:
+            total += int(row.get("analyses_count") or 0)
+    return total
+
+
 @app.get("/api/admin/metrics")
 async def api_admin_metrics(
     request: Request,
     days: int = 14,
     x_admin_key: str | None = Header(default=None, alias="X-Admin-Key"),
 ) -> dict[str, Any]:
-    """운영자용 AI 관측성·모델 통계·전환 퍼널 메트릭 조회."""
+    """운영자용 AI 관측성·모델 통계·전환 퍼널·추천 CTR 메트릭 조회."""
     _check_rate_limit(request, "admin-metrics", max_requests=30, window_seconds=60)
     _verify_admin_key(x_admin_key)
     safe_days = max(1, min(days, 90))
-    return await asyncio.to_thread(get_observability_metrics, safe_days)
+    metrics = await asyncio.to_thread(get_observability_metrics, safe_days)
+    result = dict(metrics)
+    if "affiliate_ctr" not in result:
+        funnel_rows = result.get("conversion_funnel") or []
+        total_analyses = _sum_analyses_in_window(funnel_rows, safe_days)
+        click_rows: list[dict[str, Any]] = []
+        if result.get("configured"):
+            click_rows = await asyncio.to_thread(get_recent_product_clicks, safe_days)
+        result["affiliate_ctr"] = summarize_click_ctr(click_rows, total_analyses)
+    return result
 
 
 @app.get("/api/cleanup-reports")

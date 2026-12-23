@@ -284,3 +284,49 @@ def get_observability_metrics(days: int = 14) -> dict[str, Any]:
             metrics[key] = []
 
     return metrics
+
+
+def get_recent_product_clicks(
+    days: int = 14,
+    page_size: int = 1000,
+    max_pages: int = 50,
+) -> list[dict[str, Any]]:
+    """최근 N일간 제품 클릭 이벤트를 페이지네이션으로 전량 조회 (Admin CTR 분석용).
+
+    Supabase 미설정 또는 조회 실패 시 경고 로그를 남기고 현재까지 조회된 결과(또는 빈 리스트)를 반환한다.
+    """
+    client = get_client()
+    if not client:
+        return []
+    safe_days = max(1, min(int(days), 90))
+    safe_page_size = max(1, min(int(page_size), 1000))
+    safe_max_pages = max(1, min(int(max_pages), 200))
+    since = (datetime.now(UTC) - timedelta(days=safe_days)).isoformat()
+
+    rows: list[dict[str, Any]] = []
+    try:
+        for page in range(safe_max_pages):
+            offset = page * safe_page_size
+            resp = (
+                client.table("product_clicks")
+                .select(
+                    "analysis_id, season_type, gender, product_brand, product_name, product_category, clicked_at"
+                )
+                .gte("clicked_at", since)
+                .order("id")
+                .range(offset, offset + safe_page_size - 1)
+                .execute()
+            )
+            batch = list(resp.data or [])
+            rows.extend(batch)
+            if len(batch) < safe_page_size:
+                break
+        else:
+            logger.warning(
+                "supabase_recent_product_clicks_truncated",
+                extra={"days": safe_days, "fetched": len(rows), "max_pages": safe_max_pages},
+            )
+        return rows
+    except Exception as exc:
+        logger.warning("supabase_recent_product_clicks_failed", extra={"error": str(exc)})
+        return []
