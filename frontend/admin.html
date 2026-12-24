@@ -8,17 +8,18 @@
   <style>
     :root {
       color-scheme: dark;
-      --bg: #0b0f17;
-      --surface: #131a26;
-      --surface-alt: #192233;
-      --border: #263248;
-      --text: #e6edf7;
-      --muted: #8b9bb4;
-      --accent: #60a5fa;
-      --accent-hover: #3b82f6;
-      --ok: #34d399;
-      --warn: #fbbf24;
-      --err: #f87171;
+      --bg: #09090B;
+      --surface: #111114;
+      --surface-alt: #16161A;
+      --border: #242429;
+      --border-strong: #32323A;
+      --text: #F4F4F5;
+      --muted: #8E8E98;
+      --accent: #F4F4F5;
+      --accent-hover: #FFFFFF;
+      --ok: #34D399;
+      --warn: #FBBF24;
+      --err: #FB7185;
     }
 
     * {
@@ -27,11 +28,13 @@
 
     body {
       margin: 0;
-      padding: 24px 16px 48px;
+      padding: 32px 20px 56px;
       background: var(--bg);
       color: var(--text);
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans KR", sans-serif;
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, "Noto Sans KR", sans-serif;
       line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
     }
 
     .container {
@@ -45,22 +48,23 @@
       justify-content: space-between;
       align-items: center;
       gap: 12px;
-      margin-bottom: 20px;
-      padding-bottom: 16px;
+      margin-bottom: 24px;
+      padding-bottom: 18px;
       border-bottom: 1px solid var(--border);
     }
 
     h1 {
       margin: 0;
-      font-size: 1.35rem;
-      font-weight: 700;
-      letter-spacing: -0.01em;
+      font-size: 1.25rem;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+      color: var(--text);
     }
 
     .subtitle {
       margin: 4px 0 0;
       color: var(--muted);
-      font-size: 0.875rem;
+      font-size: 0.84rem;
     }
 
     .badge {
@@ -69,8 +73,9 @@
       gap: 6px;
       padding: 4px 10px;
       border-radius: 999px;
-      font-size: 0.78rem;
-      font-weight: 600;
+      font-size: 0.74rem;
+      font-weight: 500;
+      letter-spacing: 0.01em;
       background: var(--surface-alt);
       border: 1px solid var(--border);
       color: var(--muted);
@@ -78,17 +83,20 @@
 
     .badge.ok {
       color: var(--ok);
-      border-color: rgba(52, 211, 153, 0.35);
+      background: rgba(52, 211, 153, 0.08);
+      border-color: rgba(52, 211, 153, 0.28);
     }
 
     .badge.warn {
       color: var(--warn);
-      border-color: rgba(251, 191, 36, 0.35);
+      background: rgba(251, 191, 36, 0.08);
+      border-color: rgba(251, 191, 36, 0.28);
     }
 
     .badge.err {
       color: var(--err);
-      border-color: rgba(248, 113, 113, 0.35);
+      background: rgba(251, 113, 133, 0.08);
+      border-color: rgba(251, 113, 133, 0.28);
     }
 
     .controls {
@@ -98,9 +106,9 @@
       align-items: flex-end;
       background: var(--surface);
       border: 1px solid var(--border);
-      border-radius: 12px;
+      border-radius: 8px;
       padding: 16px;
-      margin-bottom: 20px;
+      margin-bottom: 18px;
     }
 
     .field {
@@ -115,45 +123,52 @@
     }
 
     label {
-      font-size: 0.8rem;
+      font-size: 0.75rem;
       color: var(--muted);
-      font-weight: 600;
+      font-weight: 500;
+      letter-spacing: 0.01em;
     }
 
     input, select {
-      height: 38px;
-      padding: 0 12px;
-      border-radius: 8px;
+      height: 36px;
+      padding: 0 11px;
+      border-radius: 6px;
       border: 1px solid var(--border);
       background: var(--bg);
       color: var(--text);
-      font-size: 0.9rem;
+      font-size: 0.85rem;
+      transition: border-color 0.15s;
+    }
+
+    input::placeholder {
+      color: #52525B;
     }
 
     input:focus, select:focus {
-      outline: 2px solid var(--accent);
-      outline-offset: 1px;
+      outline: none;
+      border-color: var(--text);
     }
 
     button {
-      height: 38px;
-      padding: 0 16px;
-      border: none;
-      border-radius: 8px;
+      height: 36px;
+      padding: 0 14px;
+      border: 1px solid var(--accent);
+      border-radius: 6px;
       background: var(--accent);
-      color: #08101c;
-      font-weight: 700;
-      font-size: 0.875rem;
+      color: #09090B;
+      font-weight: 600;
+      font-size: 0.82rem;
       cursor: pointer;
+      transition: background 0.15s, border-color 0.15s, opacity 0.15s;
     }
 
-    button:hover {
+    button:hover:not(:disabled) {
       background: var(--accent-hover);
-      color: #ffffff;
+      border-color: var(--accent-hover);
     }
 
     button:disabled {
-      opacity: 0.55;
+      opacity: 0.4;
       cursor: not-allowed;
     }
 
@@ -163,29 +178,33 @@
       border: 1px solid var(--border);
     }
 
-    button.secondary:hover {
-      background: var(--border);
+    button.secondary:hover:not(:disabled) {
+      background: #1E1E24;
+      border-color: var(--border-strong);
+      color: var(--text);
     }
 
     .period-toggle {
       display: inline-flex;
-      gap: 4px;
+      gap: 2px;
       background: var(--bg);
       border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 3px;
-      height: 38px;
+      border-radius: 6px;
+      padding: 2px;
+      height: 36px;
       align-items: center;
     }
 
     .period-btn {
       height: 30px;
-      padding: 0 12px;
-      border-radius: 6px;
+      padding: 0 11px;
+      border: none;
+      border-radius: 4px;
       background: transparent;
       color: var(--muted);
-      font-size: 0.82rem;
-      font-weight: 600;
+      font-size: 0.78rem;
+      font-weight: 500;
+      font-variant-numeric: tabular-nums;
     }
 
     .period-btn:hover {
@@ -194,14 +213,15 @@
     }
 
     .period-btn.active {
-      background: var(--accent);
-      color: #08101c;
+      background: var(--text);
+      color: #09090B;
+      font-weight: 600;
     }
 
     .status-bar {
-      min-height: 24px;
-      margin-bottom: 16px;
-      font-size: 0.875rem;
+      min-height: 22px;
+      margin-bottom: 18px;
+      font-size: 0.82rem;
       color: var(--muted);
     }
 
@@ -223,27 +243,31 @@
     .kpi-card {
       background: var(--surface);
       border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 14px 16px;
+      border-radius: 8px;
+      padding: 16px 18px;
     }
 
     .kpi-label {
-      font-size: 0.78rem;
+      font-size: 0.74rem;
       color: var(--muted);
-      margin-bottom: 6px;
+      font-weight: 500;
+      letter-spacing: 0.01em;
+      margin-bottom: 8px;
     }
 
     .kpi-value {
-      font-size: 1.4rem;
-      font-weight: 700;
+      font-size: 1.45rem;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+      color: var(--text);
       font-variant-numeric: tabular-nums;
     }
 
     section.panel {
       background: var(--surface);
       border: 1px solid var(--border);
-      border-radius: 12px;
-      margin-bottom: 20px;
+      border-radius: 8px;
+      margin-bottom: 18px;
       overflow: hidden;
     }
 
@@ -251,20 +275,24 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
-      padding: 14px 16px;
+      padding: 12px 16px;
       border-bottom: 1px solid var(--border);
       background: var(--surface-alt);
     }
 
     .panel-head h2 {
       margin: 0;
-      font-size: 1rem;
+      font-size: 0.9rem;
       font-weight: 600;
+      letter-spacing: -0.01em;
+      color: var(--text);
     }
 
     .panel-meta {
-      font-size: 0.78rem;
+      font-size: 0.74rem;
       color: var(--muted);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-variant-numeric: tabular-nums;
     }
 
     .table-wrap {
@@ -274,7 +302,7 @@
     table {
       width: 100%;
       border-collapse: collapse;
-      font-size: 0.875rem;
+      font-size: 0.83rem;
       font-variant-numeric: tabular-nums;
     }
 
@@ -283,18 +311,21 @@
       text-align: left;
       border-bottom: 1px solid var(--border);
       white-space: nowrap;
+      font-variant-numeric: tabular-nums;
     }
 
     th {
       color: var(--muted);
-      font-weight: 600;
-      font-size: 0.78rem;
+      font-weight: 500;
+      font-size: 0.72rem;
       text-transform: uppercase;
-      letter-spacing: 0.03em;
+      letter-spacing: 0.05em;
+      background: var(--surface);
     }
 
     th.num, td.num {
       text-align: right;
+      font-variant-numeric: tabular-nums;
     }
 
     tbody tr:last-child td {
@@ -302,13 +333,14 @@
     }
 
     tbody tr:hover {
-      background: rgba(96, 165, 250, 0.06);
+      background: rgba(255, 255, 255, 0.03);
     }
 
     .empty-row td {
       text-align: center;
       color: var(--muted);
-      padding: 24px 14px;
+      padding: 28px 14px;
+      font-size: 0.82rem;
     }
   </style>
 </head>

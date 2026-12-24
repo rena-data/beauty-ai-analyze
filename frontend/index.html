@@ -17,6 +17,9 @@
     <link rel="canonical" href="https://beauty-ai-analyze.onrender.com">
     <script src="https://t1.kakaocdn.net/kakao_js_sdk/2.7.4/kakao.min.js" crossorigin="anonymous"></script>
     <link rel="preconnect" href="https://cdn.jsdelivr.net">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" rel="stylesheet">
     <link rel="stylesheet" href="/static/css/style.css">
     <!-- Google Analytics 4 -->
@@ -144,7 +147,7 @@
                     </select>
                 </div>
             </div>
-            <button id="analyze-btn" class="btn-primary" disabled>✨ AI 퍼스널컬러 분석 시작</button>
+            <button id="analyze-btn" class="btn-primary" disabled>AI 퍼스널컬러 분석 시작</button>
         </section>
 
         <!-- Loading -->
@@ -338,13 +341,13 @@
                 <button class="modal-close" id="close-contact">&times;</button>
             </div>
             <div class="modal-body">
-                <p style="font-size:0.85rem;color:#6B6B6B;margin-bottom:1.2rem;line-height:1.5;">분석 결과, 서비스 이용, 오류 신고 등 무엇이든 편하게 남겨주세요.</p>
+                <p style="font-size:0.85rem;color:var(--text-sub);margin-bottom:1.2rem;line-height:1.5;">분석 결과, 서비스 이용, 오류 신고 등 무엇이든 편하게 남겨주세요.</p>
                 <div class="form-group" style="margin-bottom:1rem;">
                     <label>이메일 (선택)</label>
                     <div style="display:flex;gap:0.4rem;align-items:center;">
-                        <input type="text" id="contact-email-id" placeholder="아이디" style="flex:1;padding:0.6rem 0.8rem;border:1px solid #E8E8E8;border-radius:10px;font-size:0.9rem;font-family:inherit;">
-                        <span style="color:#6B6B6B;font-size:0.9rem;">@</span>
-                        <select id="contact-email-domain" style="flex:1;padding:0.6rem 0.8rem;border:1px solid #E8E8E8;border-radius:10px;font-size:0.9rem;font-family:inherit;appearance:none;background:#fff url('data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%2712%27 height=%2712%27 viewBox=%270 0 12 12%27%3E%3Cpath d=%27M6 8L1 3h10z%27 fill=%27%236B6B6B%27/%3E%3C/svg%3E') no-repeat right 0.8rem center;">
+                        <input type="text" id="contact-email-id" placeholder="아이디" style="flex:1;padding:0.6rem 0.8rem;border:1px solid var(--border);border-radius:8px;font-size:0.9rem;font-family:inherit;background:var(--white);color:var(--text);">
+                        <span style="color:var(--text-sub);font-size:0.9rem;">@</span>
+                        <select id="contact-email-domain" style="flex:1;padding:0.6rem 0.8rem;border:1px solid var(--border);border-radius:8px;font-size:0.9rem;font-family:inherit;color:var(--text);appearance:none;background:#fff url('data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%2712%27 height=%2712%27 viewBox=%270 0 12 12%27%3E%3Cpath d=%27M6 8L1 3h10z%27 fill=%27%236B6560%27/%3E%3C/svg%3E') no-repeat right 0.8rem center;">
                             <option value="">선택</option>
                             <option value="gmail.com">gmail.com</option>
                             <option value="naver.com">naver.com</option>
@@ -356,12 +359,12 @@
                             <option value="outlook.com">outlook.com</option>
                             <option value="custom">직접 입력</option>
                         </select>
-                        <input type="text" id="contact-email-custom" placeholder="도메인 입력" style="flex:1;padding:0.6rem 0.8rem;border:1px solid #E8E8E8;border-radius:10px;font-size:0.9rem;font-family:inherit;display:none;">
+                        <input type="text" id="contact-email-custom" placeholder="도메인 입력" style="flex:1;padding:0.6rem 0.8rem;border:1px solid var(--border);border-radius:8px;font-size:0.9rem;font-family:inherit;background:var(--white);color:var(--text);display:none;">
                     </div>
                 </div>
                 <div class="form-group" style="margin-bottom:1rem;">
-                    <label>문의 유형 <span style="color:#EF5350;">*</span></label>
-                    <select id="contact-type" style="width:100%;padding:0.6rem 0.8rem;border:1px solid #E8E8E8;border-radius:10px;font-size:0.9rem;font-family:inherit;appearance:none;background:#fff url('data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%2712%27 height=%2712%27 viewBox=%270 0 12 12%27%3E%3Cpath d=%27M6 8L1 3h10z%27 fill=%27%236B6B6B%27/%3E%3C/svg%3E') no-repeat right 0.8rem center;">
+                    <label>문의 유형 <span style="color:var(--red);">*</span></label>
+                    <select id="contact-type" style="width:100%;padding:0.6rem 0.8rem;border:1px solid var(--border);border-radius:8px;font-size:0.9rem;font-family:inherit;color:var(--text);appearance:none;background:#fff url('data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%2712%27 height=%2712%27 viewBox=%270 0 12 12%27%3E%3Cpath d=%27M6 8L1 3h10z%27 fill=%27%236B6560%27/%3E%3C/svg%3E') no-repeat right 0.8rem center;">
                         <option value="">선택해주세요</option>
                         <option value="서비스 이용">서비스 이용 문의</option>
                         <option value="분석 결과">분석 결과 관련</option>
@@ -372,8 +375,8 @@
                     </select>
                 </div>
                 <div class="form-group" style="margin-bottom:1.2rem;">
-                    <label>내용 <span style="color:#EF5350;">*</span></label>
-                    <textarea id="contact-content" rows="5" placeholder="문의 내용을 입력해주세요." style="width:100%;padding:0.6rem 0.8rem;border:1px solid #E8E8E8;border-radius:10px;font-size:0.9rem;font-family:inherit;resize:vertical;"></textarea>
+                    <label>내용 <span style="color:var(--red);">*</span></label>
+                    <textarea id="contact-content" rows="5" placeholder="문의 내용을 입력해주세요." style="width:100%;padding:0.6rem 0.8rem;border:1px solid var(--border);border-radius:8px;font-size:0.9rem;font-family:inherit;color:var(--text);background:var(--white);resize:vertical;"></textarea>
                 </div>
                 <button id="contact-submit" class="btn-primary">문의 보내기</button>
                 <p id="contact-status" style="text-align:center;margin-top:0.8rem;font-size:0.85rem;" class="hidden"></p>
