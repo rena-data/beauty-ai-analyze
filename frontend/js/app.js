@@ -593,13 +593,24 @@ async function runAnalysis() {
     }
 }
 
-// ─── Tabs ───
+// ─── Tabs / 4-Chapter Story Navigation ───
+function normalizeChapterTab(tabName) {
+    const t = String(tabName || "").trim();
+    if (["diagnosis", "draping", "face", "detail"].includes(t)) return "diagnosis";
+    if (["palette", "styling"].includes(t)) return "palette";
+    if (["shop", "beauty", "fashion"].includes(t)) return "shop";
+    if (["match_share", "fashion-match", "share"].includes(t)) return "match_share";
+    return "diagnosis";
+}
+
 function initTabs() {
-    $("#tabs").addEventListener("click", (e) => {
-        if (!e.target.classList.contains("tab")) return;
-        $$(".tab").forEach((t) => t.classList.remove("active"));
-        e.target.classList.add("active");
-        renderTab(e.target.dataset.tab);
+    const tabsEl = $("#tabs");
+    if (!tabsEl) return;
+    tabsEl.addEventListener("click", (e) => {
+        const btn = e.target.closest("[data-chapter], .tab[data-tab]");
+        if (!btn) return;
+        const chapter = normalizeChapterTab(btn.dataset.chapter || btn.dataset.tab);
+        switchToTab(chapter);
     });
 }
 
@@ -716,30 +727,71 @@ function renderResults() {
             </ul>
         </div>` : "";
 
-    $("#result-header").innerHTML = `
-        <div class="result-header-with-face">
-            ${faceImg}
-            <div class="result-header-info">
-                <div class="result-header-inner">
-                    <span class="season-badge season-${s.cls}">${s.emoji} ${detail}</span>
-                    <span style="display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:50%;background:${g.color};color:white;font-weight:800;font-size:0.8rem;margin-left:0.5rem;" title="분석 등급: ${g.label}">${g.grade}</span>
-                    <span style="color:var(--text-sub);font-size:0.85rem;margin-left:0.3rem;">${s.en}</span>
-                </div>
-                <div style="font-size:0.85rem;color:${s.accent};margin-top:0.4rem;font-style:italic;">${s.vibe}</div>
-                <div style="margin-top:0.8rem;">
-                    <div style="display:flex;justify-content:space-between;font-size:0.85rem;">
-                        <span style="font-weight:600;">분석 확신도</span>
-                        <span style="color:var(--text-sub);">${conf}% (${g.label})</span>
+    const BP = window.BeautyPremium;
+    const headerEl = $("#result-header");
+    if (BP && typeof BP.renderEditorialHero === "function") {
+        headerEl.className = "result-header-editorial";
+        headerEl.innerHTML = `
+            ${BP.renderEditorialHero(r, uploadedImageDataUrl, s)}
+            ${(hasRates || qualityBanner) ? `<div class="card" style="margin-top:1rem;padding:1.25rem 1.5rem;">${rateChart}${qualityBanner}</div>` : ""}
+        `;
+        // Wire editorial hero copy-hex pills
+        headerEl.querySelectorAll("[data-copy-hex]").forEach((pill) => {
+            pill.addEventListener("click", () => {
+                BP.copyHexColor(pill.dataset.copyHex, pill);
+            });
+        });
+        // Wire editorial hero quick actions
+        headerEl.querySelectorAll("[data-editorial-action]").forEach((btn) => {
+            btn.addEventListener("click", () => {
+                const action = btn.dataset.editorialAction;
+                if (action === "draping") {
+                    switchToTab("diagnosis");
+                    const drapeEl = document.querySelector(".live-draping");
+                    if (drapeEl) drapeEl.scrollIntoView({ behavior: "smooth", block: "start" });
+                } else if (action === "story") {
+                    switchToTab("match_share");
+                    setTimeout(() => {
+                        const storyEl = document.querySelector(".story-picker");
+                        if (storyEl) storyEl.scrollIntoView({ behavior: "smooth", block: "start" });
+                    }, 60);
+                } else if (action === "share") {
+                    openShareModal();
+                }
+            });
+        });
+        // Keep executive summary hidden when editorial hero is active (avoid visual duplication)
+        const execEl = $("#executive-summary-card");
+        if (execEl) {
+            execEl.classList.add("hidden");
+            execEl.innerHTML = "";
+        }
+    } else {
+        headerEl.className = "card";
+        headerEl.innerHTML = `
+            <div class="result-header-with-face">
+                ${faceImg}
+                <div class="result-header-info">
+                    <div class="result-header-inner">
+                        <span class="season-badge season-${s.cls}">${s.emoji} ${detail}</span>
+                        <span style="display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:50%;background:${g.color};color:white;font-weight:800;font-size:0.8rem;margin-left:0.5rem;" title="분석 등급: ${g.label}">${g.grade}</span>
+                        <span style="color:var(--text-sub);font-size:0.85rem;margin-left:0.3rem;">${s.en}</span>
                     </div>
-                    <div class="conf-bar"><div class="conf-fill ${confCls}" style="width:${conf}%"></div></div>
+                    <div style="font-size:0.85rem;color:${s.accent};margin-top:0.4rem;font-style:italic;">${s.vibe}</div>
+                    <div style="margin-top:0.8rem;">
+                        <div style="display:flex;justify-content:space-between;font-size:0.85rem;">
+                            <span style="font-weight:600;">분석 확신도</span>
+                            <span style="color:var(--text-sub);">${conf}% (${g.label})</span>
+                        </div>
+                        <div class="conf-bar"><div class="conf-fill ${confCls}" style="width:${conf}%"></div></div>
+                    </div>
+                    ${rateChart}
+                    ${qualityBanner}
+                    ${conclusion ? `<div class="conclusion-box"><strong>한 줄 결론</strong> ${conclusion}</div>` : ""}
                 </div>
-                ${rateChart}
-                ${qualityBanner}
-                ${conclusion ? `<div class="conclusion-box"><strong>한 줄 결론</strong> ${conclusion}</div>` : ""}
-            </div>
-        </div>`;
-
-    renderExecutiveSummaryCard(r, s, conf, g, detail, conclusion);
+            </div>`;
+        renderExecutiveSummaryCard(r, s, conf, g, detail, conclusion);
+    }
 
     $("#results-section").classList.remove("hidden");
     setMobileStickyCtaVisible(true);
@@ -747,9 +799,15 @@ function renderResults() {
     const shareWrap = $("#share-wrap");
     if (shareWrap) shareWrap.style.display = "inline-block";
 
-    $$(".tab").forEach((t) => t.classList.remove("active"));
-    $$(".tab")[0].classList.add("active");
-    renderTab("draping");
+    // Render 4-chapter navigation
+    const tabsEl = $("#tabs");
+    if (tabsEl && BP && typeof BP.renderChapterNav === "function") {
+        tabsEl.innerHTML = BP.renderChapterNav("diagnosis");
+    } else {
+        $$(".tab").forEach((t) => t.classList.remove("active"));
+        if ($$(".tab")[0]) $$(".tab")[0].classList.add("active");
+    }
+    renderTab("diagnosis");
     $("#results-section").scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
@@ -777,11 +835,31 @@ function pickFirstProduct(catMap, preferredOrder) {
 }
 
 function switchToTab(tabName) {
-    const targetBtn = document.querySelector(`.tab[data-tab="${tabName}"]`);
+    const chapter = normalizeChapterTab(tabName);
+    const tabsEl = $("#tabs");
+    if (tabsEl) {
+        const chapterBtns = tabsEl.querySelectorAll("[data-chapter]");
+        if (chapterBtns.length > 0) {
+            let matchedBtn = null;
+            chapterBtns.forEach((btn) => {
+                const isTarget = btn.dataset.chapter === chapter;
+                btn.classList.toggle("is-active", isTarget);
+                btn.classList.toggle("active", isTarget);
+                btn.setAttribute("aria-selected", isTarget ? "true" : "false");
+                if (isTarget) matchedBtn = btn;
+            });
+            renderTab(chapter);
+            if (matchedBtn) {
+                matchedBtn.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "center" });
+            }
+            return;
+        }
+    }
+    const targetBtn = document.querySelector(`.tab[data-tab="${tabName}"]`) || document.querySelector(`.tab[data-tab="${chapter}"]`);
     if (!targetBtn) return;
     $$(".tab").forEach((t) => t.classList.remove("active"));
     targetBtn.classList.add("active");
-    renderTab(tabName);
+    renderTab(chapter);
     targetBtn.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "center" });
 }
 
@@ -930,6 +1008,17 @@ async function hydrateExecutiveTop2(r) {
 }
 
 async function saveOrShareExecutiveSummary() {
+    const BP = window.BeautyPremium;
+    if (BP && typeof BP.downloadStoryTemplate === "function" && analysisResult) {
+        const s = SM[analysisResult.season_type] || SM.spring_warm;
+        try {
+            await BP.downloadStoryTemplate("editorial", analysisResult, uploadedImageDataUrl, s);
+            gEvent("summary_card_download", { season_type: analysisResult.season_type, template: "editorial" });
+            return;
+        } catch (e) {
+            console.warn("Story template download fallback:", e);
+        }
+    }
     const captureEl = $("#exec-summary-capture");
     const btn = $("#save-summary-card-btn");
     if (!captureEl || !btn || !analysisResult) return;
@@ -989,20 +1078,85 @@ async function saveOrShareExecutiveSummary() {
     }
 }
 
-// ─── Tab Renderer ───
+// ─── Tab / 4-Chapter Renderer ───
 function renderTab(tab) {
     const el = $("#tab-content");
     const r = analysisResult;
-    if (!r) return;
-    switch (tab) {
-        case "draping": el.innerHTML = renderDraping(r); break;
-        case "face": el.innerHTML = renderFace(r); break;
-        case "palette": renderPalette(el, r); break;
-        case "styling": el.innerHTML = renderStyling(r); break;
-        case "beauty": renderProducts(el, r, "beauty"); break;
-        case "fashion": renderProducts(el, r, "fashion"); break;
-        case "detail": el.innerHTML = renderDetail(r); break;
-        case "fashion-match": el.innerHTML = renderFashionMatch(r); initFashionMatchUpload(); break;
+    if (!r || !el) return;
+    const chapter = normalizeChapterTab(tab);
+    const BP = window.BeautyPremium;
+    const s = SM[r.season_type] || SM.spring_warm;
+
+    if (!BP) {
+        switch (tab) {
+            case "draping": el.innerHTML = renderDraping(r); break;
+            case "face": el.innerHTML = renderFace(r); break;
+            case "palette": renderPalette(el, r); break;
+            case "styling": el.innerHTML = renderStyling(r); break;
+            case "beauty": renderProducts(el, r, "beauty"); break;
+            case "fashion": renderProducts(el, r, "fashion"); break;
+            case "detail": el.innerHTML = renderDetail(r); break;
+            case "fashion-match": el.innerHTML = renderFashionMatch(r); initFashionMatchUpload(); break;
+            default: el.innerHTML = renderDraping(r); break;
+        }
+        return;
+    }
+
+    switch (chapter) {
+        case "diagnosis": {
+            el.innerHTML = `
+                ${BP.renderLivePhotoDraping(r, uploadedImageDataUrl, s)}
+                <div style="margin-top:1.25rem;">${renderFace(r)}</div>
+                <div style="margin-top:1.25rem;">${BP.renderDetailAccordion(r, s)}</div>
+            `;
+            BP.initLiveDraping(el, r, uploadedImageDataUrl);
+            break;
+        }
+        case "palette": {
+            el.innerHTML = `
+                ${BP.renderPantonePaletteSection(r, s)}
+                <div style="margin-top:1.25rem;">${renderStyling(r)}</div>
+                <div id="api-palette-slot" style="margin-top:1.25rem;"></div>
+            `;
+            BP.initPantonePalette(el);
+            const slot = $("#api-palette-slot");
+            if (slot) renderPalette(slot, r);
+            break;
+        }
+        case "shop": {
+            renderLookbookChapter(el, r);
+            break;
+        }
+        case "match_share": {
+            el.innerHTML = `
+                ${BP.renderStoryTemplatePicker(r, uploadedImageDataUrl, s)}
+                <div style="margin-top:1.25rem;">${renderFashionMatch(r)}</div>
+            `;
+            BP.initStoryTemplatePicker(el, r, uploadedImageDataUrl, s);
+            initFashionMatchUpload();
+            break;
+        }
+    }
+}
+
+async function renderLookbookChapter(el, r) {
+    const BP = window.BeautyPremium;
+    el.innerHTML = `<div class="card"><div class="loading-content"><div class="spinner"></div><p style="margin-top:0.6rem;color:var(--text-sub);font-size:0.85rem;">올리브영·무신사 맞춤 룩북을 불러오는 중...</p></div></div>`;
+    try {
+        const gender = (document.getElementById("prof-gender") || {}).value || "";
+        const data = await fetchSeasonProducts(r.season_type, gender);
+        if (!analysisResult || analysisResult !== r) return;
+        const helpers = {
+            appendUtm,
+            fmt,
+            trackClick,
+            getBrandMonogram,
+            getCategorySilhouetteSvg,
+        };
+        el.innerHTML = BP.renderLookbookShop(data, r, helpers);
+        BP.initLookbookFilters(el, helpers);
+    } catch {
+        el.innerHTML = `<div class="card"><p>추천 제품 정보를 불러올 수 없습니다.</p></div>`;
     }
 }
 

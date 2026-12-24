@@ -180,16 +180,12 @@
             <!-- Result Header -->
             <div id="result-header" class="card"></div>
 
-            <!-- Tabs -->
-            <div class="tabs" id="tabs">
-                <button class="tab active" data-tab="draping">컬러 드레이핑</button>
-                <button class="tab" data-tab="face">얼굴 분석</button>
-                <button class="tab" data-tab="palette">컬러 팔레트</button>
-                <button class="tab" data-tab="styling">스타일링</button>
-                <button class="tab" data-tab="beauty">뷰티 추천</button>
-                <button class="tab" data-tab="fashion">패션 추천</button>
-                <button class="tab" data-tab="detail">상세 분석</button>
-                <button class="tab" data-tab="fashion-match">옷 매칭</button>
+            <!-- 4-Chapter Story Navigation -->
+            <div class="tabs-shell" id="tabs">
+                <button class="tab active" data-tab="diagnosis" data-chapter="diagnosis">01. 진단 &amp; 드레이핑</button>
+                <button class="tab" data-tab="palette" data-chapter="palette">02. 팔레트 &amp; 스타일링</button>
+                <button class="tab" data-tab="shop" data-chapter="shop">03. 올리브영·무신사 룩북</button>
+                <button class="tab" data-tab="match_share" data-chapter="match_share">04. 옷 매칭 &amp; 스토리 공유</button>
             </div>
 
             <div id="tab-content"></div>
@@ -386,6 +382,7 @@
     </div>
 
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <script src="/static/js/premium_result.js"></script>
     <script src="/static/js/app.js" type="module"></script>
 </body>
 </html>
