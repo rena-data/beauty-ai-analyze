@@ -48,6 +48,10 @@ from utils.affiliate import (  # noqa: E402
 )
 from utils.image_utils import assess_image_quality, resize_for_analysis  # noqa: E402
 from utils.logger import get_logger  # noqa: E402
+from utils.product_media import (  # noqa: E402
+    enrich_catalog_media,
+    is_naver_shopping_configured,
+)
 from utils.rate_limiter import RateLimiter, check_daily_limit, get_client_ip  # noqa: E402
 from utils.supabase_client import (  # noqa: E402
     cleanup_old_report_images,
@@ -456,9 +460,18 @@ async def get_products(season_type: str, gender: str = ""):
     with open(fashion_path, encoding="utf-8") as f:
         fashion = json.load(f)
 
+    beauty_season = beauty.get(season_type, {})
+    fashion_season = fashion.get(season_type, {})
+
+    if is_naver_shopping_configured():
+        beauty_season, fashion_season = await asyncio.gather(
+            asyncio.to_thread(enrich_catalog_media, beauty_season, "beauty"),
+            asyncio.to_thread(enrich_catalog_media, fashion_season, "fashion"),
+        )
+
     return {
-        "beauty": enrich_product_catalog(beauty.get(season_type, {}), season_type=season_type),
-        "fashion": enrich_product_catalog(fashion.get(season_type, {}), season_type=season_type),
+        "beauty": enrich_product_catalog(beauty_season, season_type=season_type),
+        "fashion": enrich_product_catalog(fashion_season, season_type=season_type),
     }
 
 
