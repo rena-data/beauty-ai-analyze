@@ -13,6 +13,10 @@ function escHtml(str) {
     }[m]));
 }
 
+function escapeHtml(str) {
+    return escHtml(str);
+}
+
 // ─── DOM ───
 const $ = (sel) => document.querySelector(sel);
 const $$ = (sel) => document.querySelectorAll(sel);
@@ -1280,30 +1284,122 @@ function renderStyling(r) {
 // ── Products ──
 const BEAUTY_CATS = { lip: "Lip — 립 메이크업", eye: "Eye — 아이 메이크업", cheek: "Cheek — 치크 & 블러셔", base: "Base — 베이스 메이크업" };
 const FASHION_CATS = { top: "Top — 상의", bottom: "Bottom — 하의", outer: "Outer — 아우터" };
-const BC = { "롬앤":"#FF6B6B","페리페라":"#FF8FAB","클리오":"#8B6914","맥":"#000","에스티 로더":"#002D5F","라네즈":"#0077B6","샤넬":"#000","디올":"#1A1A1A","UNIQLO":"#E60012","ZARA":"#000","COS":"#333","H&M":"#E50010","MANGO":"#000" };
+const BC = { "롬앤":"#C96A73","페리페라":"#D88296","클리오":"#8B6914","맥":"#1C1917","에스티 로더":"#1D3557","라네즈":"#4A7C9B","샤넬":"#1C1917","디올":"#2C2A29","웨이크메이크":"#C47D6E","힌스":"#B5836B","퓌":"#D48C9C","홀리카홀리카":"#C98878","크리니크":"#B87D7B","글린트":"#C8A382","무신사 스탠다드":"#2B2927","커버낫":"#3A4A5E","UNIQLO":"#9E2A2B","ZARA":"#1C1917","COS":"#4A4642","H&M":"#9E2A2B","MANGO":"#2B2927" };
 
-function productCard(item, type) {
-    const brand = item.brand || "";
-    const colorHex = item.color_hex || BC[brand] || "#6B6B6B";
-    const hasImg = item.image_url && item.image_url.length > 5;
-    const buyUrl = item.buy_url || "";
+function isSafeHttpUrl(url) {
+    const raw = String(url || "").trim();
+    if (!raw) return false;
+    try {
+        const parsed = new URL(raw);
+        return parsed.protocol === "https:" || parsed.protocol === "http:";
+    } catch {
+        return false;
+    }
+}
 
-    const imgInner = hasImg
-        ? `<img src="${item.image_url}" style="width:100%;height:100%;object-fit:contain;padding:8px;background:#fff;" alt="${item.name}" onerror="this.parentElement.innerHTML='<div class=product-img-overlay><span class=brand-text>${brand}</span><span class=product-text>${item.name.slice(0,18)}</span></div>'">`
-        : `<div class="product-img-overlay"><span class="brand-text">${brand}</span><span class="product-text">${item.name.length > 20 ? item.name.slice(0,20)+"..." : item.name}</span></div>`;
+function isSafeHexColor(hex) {
+    const raw = String(hex || "").trim();
+    return /^#[0-9A-Fa-f]{3}([0-9A-Fa-f]{3})?$/.test(raw) ? raw : "#B8965A";
+}
 
-    const dot = type === "fashion" && item.color_hex ? `<span class="fashion-color" style="background:${item.color_hex}"></span>` : "";
+function normalizeProductCategory(rawCategory, type) {
+    const raw = String(rawCategory || "").trim().toLowerCase();
+    if (["lip", "eye", "cheek", "base", "top", "bottom", "outer"].includes(raw)) return raw;
+    if (raw.includes("립")) return "lip";
+    if (raw.includes("아이") || raw.includes("섀도")) return "eye";
+    if (raw.includes("치크") || raw.includes("블러셔")) return "cheek";
+    if (raw.includes("베이스") || raw.includes("쿠션") || raw.includes("파운데이션")) return "base";
+    if (raw.includes("상의")) return "top";
+    if (raw.includes("하의") || raw.includes("팬츠") || raw.includes("데님")) return "bottom";
+    if (raw.includes("아우터") || raw.includes("코트") || raw.includes("자켓")) return "outer";
+    return type === "fashion" ? "top" : "lip";
+}
+
+function getBrandMonogram(brand) {
+    const cleaned = String(brand || "").trim();
+    if (!cleaned) return "AI";
+    const ascii = cleaned.replace(/[^A-Za-z0-9]/g, "");
+    if (ascii.length >= 2 && /^[A-Za-z0-9\s&.-]+$/.test(cleaned)) {
+        return ascii.slice(0, 2).toUpperCase();
+    }
+    return cleaned.replace(/\s+/g, "").slice(0, 2);
+}
+
+function getCategorySilhouetteSvg(catKey) {
+    const common = 'class="product-silhouette-svg" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"';
+    switch (catKey) {
+        case "lip":
+            return `<svg ${common}><rect x="24" y="34" width="16" height="20" rx="2"/><rect x="26" y="24" width="12" height="10"/><path d="M27 24V15c0-3 2.5-6 5-7 2.5 1 5 4 5 7v9"/><line x1="24" y1="40" x2="40" y2="40"/></svg>`;
+        case "eye":
+            return `<svg ${common}><rect x="12" y="18" width="40" height="28" rx="4"/><rect x="17" y="23" width="12" height="8" rx="1.5"/><rect x="35" y="23" width="12" height="8" rx="1.5"/><rect x="17" y="34" width="12" height="8" rx="1.5"/><rect x="35" y="34" width="12" height="8" rx="1.5"/></svg>`;
+        case "cheek":
+            return `<svg ${common}><circle cx="32" cy="34" r="16"/><circle cx="32" cy="34" r="10"/><path d="M25 18c2.2-2.8 4.6-4 7-4s4.8 1.2 7 4"/></svg>`;
+        case "base":
+            return `<svg ${common}><rect x="22" y="22" width="20" height="30" rx="4"/><rect x="26" y="14" width="12" height="8" rx="1.5"/><line x1="29" y1="14" x2="29" y2="10"/><line x1="35" y1="14" x2="35" y2="10"/><line x1="26" y1="10" x2="38" y2="10"/><line x1="22" y1="32" x2="42" y2="32"/></svg>`;
+        case "top":
+            return `<svg ${common}><path d="M22 14l-10 7 5 9 6-3v24h18V27l6 3 5-9-10-7c-2.5 3.2-6 4.5-10 4.5S24.5 17.2 22 14z"/></svg>`;
+        case "bottom":
+            return `<svg ${common}><path d="M20 12h24l3 40h-11l-4-24-4 24H17l3-40z"/><line x1="20" y1="18" x2="44" y2="18"/></svg>`;
+        case "outer":
+            return `<svg ${common}><path d="M23 12l-11 7 4 31h8V30l8 22 8-22v20h8l4-31-11-7-9 10-9-10z"/><line x1="32" y1="22" x2="32" y2="52"/></svg>`;
+        default:
+            return `<svg ${common}><rect x="18" y="16" width="28" height="32" rx="4"/><circle cx="32" cy="32" r="7"/></svg>`;
+    }
+}
+
+function renderProductPlaceholder(brand, catKey, safeColorHex, hidden) {
+    const monogram = getBrandMonogram(brand);
+    const hiddenCls = hidden ? " hidden" : "";
+    return `<div class="product-placeholder${hiddenCls}">
+        <div class="product-placeholder-aura" style="background:${safeColorHex};"></div>
+        ${getCategorySilhouetteSvg(catKey)}
+        <div class="product-placeholder-meta">
+            <span class="product-placeholder-swatch" style="background:${safeColorHex};"></span>
+            <span class="product-placeholder-monogram">${escapeHtml(monogram)}</span>
+        </div>
+    </div>`;
+}
+
+function productCard(item, type, categoryKey) {
+    const brand = String(item.brand || "").trim();
+    const name = String(item.name || "").trim();
+    const reason = String(item.reason || "").trim();
+    const rawCategory = String(item.category || categoryKey || "").trim();
+    const catKey = normalizeProductCategory(categoryKey || item.category, type);
+    const safeColorHex = isSafeHexColor(item.color_hex || BC[brand] || "#B8965A");
+    const isFashion = type === "fashion";
+    const retailerBadge = isFashion ? "MUSINSA" : "OLIVE YOUNG";
+    const ctaLabel = isFashion ? "무신사에서 구매 ↗" : "올리브영에서 구매 ↗";
+
+    const rawImg = String(item.image_url || "").trim();
+    const safeImg = isSafeHttpUrl(rawImg) ? rawImg : "";
+
+    const mediaInner = safeImg
+        ? `<img src="${escapeHtml(safeImg)}" class="product-photo" referrerpolicy="no-referrer" loading="lazy" alt="${escapeHtml(name)}" onerror="this.hidden=true;this.nextElementSibling.classList.remove('hidden');">${renderProductPlaceholder(brand, catKey, safeColorHex, true)}`
+        : renderProductPlaceholder(brand, catKey, safeColorHex, false);
+
+    const dot = isFashion && item.color_hex
+        ? `<span class="fashion-color" style="background:${safeColorHex}"></span>`
+        : "";
+
     const season = analysisResult?.season_type || "";
-    const utmUrl = appendUtm(buyUrl, season);
-    const buyBtn = utmUrl ? `<a href="${utmUrl}" target="_blank" rel="noopener" class="buy-link" onclick="trackClick('${brand}','${item.name.replace(/'/g,"")}','${item.category||""}',${item.price||0})">구매하기 →</a>` : "";
+    const rawBuyUrl = String(item.buy_url || "").trim();
+    const utmUrl = isSafeHttpUrl(rawBuyUrl) ? appendUtm(rawBuyUrl, season) : "";
+    const priceNum = Number(item.price) || 0;
+    const buyBtn = utmUrl
+        ? `<a href="${escapeHtml(utmUrl)}" target="_blank" rel="noopener noreferrer" class="buy-link ${isFashion ? "buy-link-fashion" : "buy-link-beauty"}" data-brand="${escapeHtml(brand)}" data-name="${escapeHtml(name)}" data-category="${escapeHtml(rawCategory)}" data-price="${priceNum}" onclick="trackClick(this.dataset.brand,this.dataset.name,this.dataset.category,Number(this.dataset.price)||0)">${ctaLabel}</a>`
+        : "";
 
     return `<div class="product-card">
-        <div class="product-img" style="background:linear-gradient(135deg,${colorHex}22,${colorHex}11);">${imgInner}</div>
+        <div class="product-img${safeImg ? " has-photo" : " is-editorial"}">
+            <span class="product-retailer-badge ${isFashion ? "is-fashion" : "is-beauty"}">${retailerBadge}</span>
+            ${mediaInner}
+        </div>
         <div class="product-body">
-            <div class="product-brand">${brand}</div>
-            <div class="product-name">${dot}${item.name}</div>
-            <div class="product-price">${fmt(item.price)}원</div>
-            <div class="product-reason">${item.reason}</div>
+            <div class="product-brand">${escapeHtml(brand)}</div>
+            <div class="product-name">${dot}${escapeHtml(name)}</div>
+            <div class="product-price">${fmt(priceNum)}원</div>
+            <div class="product-reason">${escapeHtml(reason)}</div>
             ${buyBtn}
         </div></div>`;
 }
@@ -1321,7 +1417,7 @@ async function renderProducts(el, r, type) {
         for (const [key, label] of Object.entries(cats)) {
             const items = (products[key] || []).slice(0, 3);
             if (!items.length) continue;
-            html += `<div class="product-category"><h4>${label}</h4><div class="product-grid">${items.map((it) => productCard(it, type)).join("")}</div></div>`;
+            html += `<div class="product-category"><h4>${label}</h4><div class="product-grid">${items.map((it) => productCard(it, type, key)).join("")}</div></div>`;
         }
         el.innerHTML = html + `</div>`;
     } catch { el.innerHTML = `<div class="card"><p>제품 정보를 불러올 수 없습니다.</p></div>`; }
