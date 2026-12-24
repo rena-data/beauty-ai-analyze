@@ -277,6 +277,11 @@ async def api_analyze(
     except Exception as exc:
         logger.error("api_analyze_unexpected_error", extra={"error": str(exc)})
         msg = str(exc)
+        if "GOOGLE_API_KEY" in msg:
+            raise HTTPException(
+                503,
+                "AI 분석 API 키(GOOGLE_API_KEY)가 설정되지 않았습니다. 로컬 실행 시 .env 파일에 GOOGLE_API_KEY를 추가해 주세요.",
+            ) from exc
         if "429" in msg or "RESOURCE_EXHAUSTED" in msg:
             raise HTTPException(429, "API 일일 사용량을 초과했습니다. 잠시 후 다시 시도해주세요.") from exc
         if "503" in msg or "UNAVAILABLE" in msg:
