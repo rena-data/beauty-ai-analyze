@@ -1,6 +1,6 @@
 # Beauty AI Analyze
 
-![CI](https://github.com/yamon/beauty-ai-analyze/actions/workflows/ci.yml/badge.svg)
+![CI](https://github.com/rena-data/beauty-ai-analyze/actions/workflows/ci.yml/badge.svg)
 
 AI 기반 퍼스널컬러 분석 & 맞춤 뷰티/패션 추천 웹 서비스 (`$0/월` 프로덕션 스택: Render Free + Supabase + UptimeRobot)
 
@@ -12,19 +12,29 @@ AI 기반 퍼스널컬러 분석 & 맞춤 뷰티/패션 추천 웹 서비스 (`$
 
 ## 서비스 소개
 
-사진 한 장으로 전문 컨설턴트급 퍼스널컬러 진단을 받을 수 있는 AI 웹 서비스입니다.
-얼굴 인상 분석, 컬러 드레이핑 시뮬레이션, 맞춤 뷰티/패션 제품 추천, 옷 궁합 매칭, 9:16 1-카드 요약 리포트와 SNS 공유까지 무료로 제공합니다.
+사진 한 장으로 유료 컨설팅급 퍼스널컬러 진단을 받을 수 있는 AI 웹 서비스입니다.
+매거진 에디토리얼 스타일 결과 페이지, 실시간 인터랙티브 포토 드레이핑 & BEST vs WORST 비교, 올리브영·무신사 실제 제품 사진 및 구매 딥링크, 팬톤 스타일 코디, 옷 궁합 매칭, 인스타 스토리 9:16 공유 카드(1080×1920 PNG)까지 무료로 제공합니다.
 
 ### 주요 기능 & 핵심 업그레이드
 
+- **유료 컨설팅급 매거진 결과 페이지 6종 전면 개편 (`frontend/js/premium_result.js`)**
+  - **아치형 매거진 히어로 + 4색 링**: 퍼스널컬러 대표 팔레트 4색 링과 에디토리얼 아치형 커버 히어로 레이아웃
+  - **실시간 인터랙티브 포토 드레이핑 & BEST vs WORST 2분할 비교**: 업로드한 얼굴 사진 위에서 컬러 스와치를 실시간 적용하고 BEST·WORST 컬러를 나란히 비교
+  - **4챕터 스토리 네비 + 접이식 아코디언**: 리포트 흐름을 4개 챕터 스토리 내비게이션과 접이식 아코디언으로 구조화
+  - **팬톤 스타일 코디 3종 + 원클릭 HEX 복사**: 데일리·오피스/포멀·데이트/포인트 3종 코디 팔레트 카드 및 원클릭 HEX 코드 복사
+  - **29CM·올리브영 룩북 그리드 + 필터 + 위시리스트 찜**: 카테고리 필터와 위시리스트 찜 기능을 갖춘 매거진형 룩북 그리드
+  - **인스타 스토리 9:16 공유 카드 3종 템플릿**: 1080×1920 고해상도 PNG 원클릭 다운로드
+- **올리브영·무신사 실제 제품 사진 & 구매 링크 연동 (`utils/product_media.py`, `scripts/sync_product_catalog.py`)**
+  - **Naver Shopping Open API + 24시간 TTL 인메모리 캐시**: 뷰티(올리브영)·패션(무신사) 우선 매칭으로 실제 제품 썸네일과 구매 직링크 보강 (HTTPS URL 검증 포함)
+  - **카탈로그 일괄 동기화 스크립트 (`scripts/sync_product_catalog.py`)**: `data/` 제품 카탈로그의 이미지 및 구매 URL을 배치 단위로 안전하게 최신화
+  - **`OLIVE YOUNG` / `MUSINSA` 배지 및 딥링크**: 추천 제품 카드에 공식 스토어 배지와 바로 구매 가능한 딥링크 제공
 - **통합 Gemini Vision 파이프라인 (`analyzer/gemini_client.py`)**
   - **4모델 폴백 체인**(`gemini-2.5-flash` → `gemini-2.5-flash-lite` → `gemini-2.0-flash` → `gemini-3-flash-preview`) + **2프로젝트 API 키 로테이션**(`GOOGLE_API_KEY` / `GOOGLE_API_KEY_BACKUP`)
   - **Pydantic v2 스키마 검증**(`analyzer/schemas.py`) + **3단계 JSON 복구**(마크다운 펜스 제거 → 최외곽 `{...}` 추출 → `//` 주석 및 trailing comma 복구), 스키마 위반 시 다음 모델 자동 폴백
   - **`BEAUTY_PROMPT_VERSION` (`v2.1`) A/B 프롬프트 버전 태깅**: `CallMetrics`, `GET /health`, `ai_call_logs.prompt_version` 자동 기록 (구 DB 스키마 환경 자동 폴백 포함)
 - **업로드 품질 가이드 & 모바일 전환 UX**
   - **실시간 클라이언트 3-칩 업로드 품질 체크리스트** + 서버 측 EXIF 방향 보정 및 Pillow 기반 해상도·밝기·조명 색편향 사전 진단(비차단 가이드)
-  - **9:16 1-카드 요약 리포트** 저장 및 **모바일 하단 고정 3버튼 CTA 바**(`9:16 카드 저장` · `옷 매칭` · `결과 공유`)
-  - 얼굴 인상 5축 레이더 차트, 컬러 드레이핑 시뮬레이션(BEST 4 / WORST 4), 옷 궁합 매칭(S/A/B/C 등급), 동적 OG 메타태그 SNS 공유
+  - **모바일 하단 고정 3버튼 CTA 바**(`9:16 카드 저장` · `옷 매칭` · `결과 공유`), 얼굴 인상 5축 레이더 차트, 옷 궁합 매칭(S/A/B/C 등급), 동적 OG 메타태그 SNS 공유
 - **Supabase 관측성 & 전환 퍼널 + Admin 대시보드 (`/admin`)**
   - `ai_call_logs`, `share_events` 테이블과 `v_ai_daily_health`, `v_ai_model_stats`, `v_conversion_funnel` SQL 뷰로 AI 성공률·폴백률·P50/P95 지연 및 `분석 → 제품 클릭 → SNS 공유` 퍼널 추적
   - **`/admin` 운영자 대시보드 & `GET /api/admin/metrics`**: `X-Admin-Key` 헤더 상수 시간(`hmac.compare_digest`) 인증, `7/14/30일` 빠른 기간 토글(최대 90일), UTF-8 BOM 및 수식 인젝션 방어(`=`, `+`, `-`, `@` 이스케이프) CSV 내보내기
@@ -33,14 +43,14 @@ AI 기반 퍼스널컬러 분석 & 맞춤 뷰티/패션 추천 웹 서비스 (`$
   - Admin 대시보드 **추천 클릭 · CTR 패널**에서 기간별 전체 CTR, 총 클릭, Top 5 인기 제품/브랜드/카테고리/시즌 집계 조회
 - **보안·성능 하드닝 & CI 품질 게이트**
   - XSS 차단(`html.escape(..., quote=True)` + URL 스킴 검증), UUID 형식 검증, 키별 독립 Sliding Window `RateLimiter` + `Retry-After` + `TRUSTED_PROXY_COUNT` XFF IP 추출, `asyncio.to_thread` 비동기 오프로드
-  - 프로덕션 `Dockerfile`, **`pytest` 88 passed** (100% 오프라인 모킹, 커버리지 75%+ 게이트), **`ruff` 0 errors**, GitHub Actions CI 자동 검증
+  - 프로덕션 `Dockerfile`, **`pytest` 102 passed** (100% 오프라인 모킹, 커버리지 75%+ 게이트), **`ruff` 0 errors**, GitHub Actions CI 자동 검증
 
 ---
 
 ## 아키텍처
 
 ```text
-[Browser SPA (Vanilla JS + Admin Dashboard)]
+[Browser SPA (Vanilla JS 매거진 결과 UI + Admin Dashboard)]
         │  POST /api/analyze, /api/fashion-match, /api/track-click, /api/track-share
         │  GET  /health, /api/products/{season}, /api/affiliate/link, /admin, /api/admin/metrics
         ▼
@@ -54,6 +64,7 @@ AI 기반 퍼스널컬러 분석 & 맞춤 뷰티/패션 추천 웹 서비스 (`$
    │      ├── 3-Stage JSON Repair    : Fence 제거 → {...} 추출 → 주석/Trailing Comma 복구
    │      ├── Pydantic v2 Validation : analyzer/schemas.py — 위반 시 다음 모델 폴백
    │      └── Prompt Version Tagging : BEAUTY_PROMPT_VERSION (기본 v2.1) A/B 태깅
+   ├── Product Media Engine  : utils/product_media.py (Naver Shopping Open API + 24h TTL 캐시 · 올리브영/무신사 이미지·딥링크 보강)
    ├── Affiliate/UTM Engine  : utils/affiliate.py (UTM 태깅 + 쿠팡 도메인 한정 파트너스 래핑 + CTR 집계)
    └── BackgroundTasks       : Structured JSON Logs (utils/logger.py) + Supabase DB/Storage
           └── Supabase       : analyses, product_clicks, ai_call_logs, share_events
@@ -66,11 +77,12 @@ AI 기반 퍼스널컬러 분석 & 맞춤 뷰티/패션 추천 웹 서비스 (`$
 
 | 영역 | 기술 |
 |------|------|
-| **Frontend** | HTML5, CSS3, Vanilla JavaScript (메인 SPA + `/admin` 관측성 대시보드) |
+| **Frontend** | HTML5, CSS3, Vanilla JavaScript (매거진 에디토리얼 결과 SPA + `/admin` 관측성 대시보드) |
 | **Backend** | Python 3.11, FastAPI, Uvicorn, Pydantic v2, httpx |
 | **AI 분석** | Google Gemini Vision API (`google-genai` · 4모델 폴백 · 2프로젝트 키 로테이션) |
+| **제품 미디어** | Naver Shopping Open API (24h TTL 캐시 · 올리브영/무신사 제품 사진 & 딥링크 보강) |
 | **DB/Storage** | Supabase (PostgreSQL + Storage) — 분석/공유/AI 관측성/전환 퍼널/CTR |
-| **품질/CI** | pytest (**88 passed**, 100% 오프라인 모킹), pytest-cov (75%+ 게이트), Ruff (0 errors), GitHub Actions, Docker |
+| **품질/CI** | pytest (**102 passed**, 100% 오프라인 모킹), pytest-cov (75%+ 게이트), Ruff (0 errors), GitHub Actions, Docker |
 | **배포/모니터링** | Render Free, Supabase Free, UptimeRobot (`GET /health`, `HEAD /`), cron-job.org |
 
 ---
@@ -89,17 +101,22 @@ beauty-ai-analyze/
 │   └── main.py                   # FastAPI 서버 (/health, /admin, /api/*, 보안 검증, asyncio.to_thread, BackgroundTasks)
 ├── utils/
 │   ├── affiliate.py              # UTM 링크 어트리뷰션, 쿠팡 도메인 한정 제휴 래핑, CTR 요약 집계
+│   ├── product_media.py          # Naver Shopping Open API 연동, 24h TTL 캐시, 올리브영/무신사 제품 이미지·딥링크 보강
 │   ├── logger.py                 # JSON 구조화 로거
 │   ├── rate_limiter.py           # 키별 독립 Sliding Window RateLimiter + XFF IP 추출 + 일일 한도 훅
 │   ├── image_utils.py            # EXIF 보정, 512px 리사이즈, Pillow 품질 사전 진단
 │   └── supabase_client.py        # Supabase 연동 (분석/공유/AI 로그/관측성 뷰/클릭 페이지네이션/리포트 스토리지)
+├── scripts/
+│   └── sync_product_catalog.py   # 올리브영/무신사 실제 제품 사진 & 구매 URL 카탈로그 배치 동기화 스크립트
 ├── frontend/
-│   ├── index.html                # 메인 SPA (3-칩 업로드 품질 체크리스트, 9:16 1-카드, 모바일 하단 3버튼 CTA 바)
+│   ├── index.html                # 메인 SPA (3-칩 업로드 품질 체크리스트, 매거진 결과 UI, 모바일 하단 3버튼 CTA 바)
 │   ├── admin.html                # 운영자 관측성 대시보드 (7/14/30일 토글, CTR 패널, 수식 안전 CSV 내보내기)
 │   ├── css/style.css
-│   └── js/app.js
+│   └── js/
+│       ├── app.js                # 메인 분석·공유·CTA 흐름 제어
+│       └── premium_result.js     # 유료 컨설팅급 매거진 결과 모듈 (아치형 히어로, 포토 드레이핑, 4챕터 네비, 팬톤 코디, 룩북·찜, 9:16 공유 카드 3종)
 ├── data/                         # 제품 카탈로그 JSON (6종) + 컬러 팔레트 + 퀴즈
-├── tests/                        # 100% 오프라인 모킹 단위/API/어필리에이트/Admin 테스트 (88 passed)
+├── tests/                        # 100% 오프라인 모킹 단위/API/어필리에이트/제품 미디어/Admin 테스트 (102 passed)
 ├── .github/workflows/ci.yml      # GitHub Actions (ruff check . + pytest --cov-fail-under=75)
 ├── Dockerfile                    # python:3.11-slim 프로덕션 이미지 (/health HEALTHCHECK 포함)
 ├── pyproject.toml                # Ruff / pytest / coverage 설정
@@ -122,6 +139,7 @@ beauty-ai-analyze/
 | `CLEANUP_SECRET` | 선택 | `/api/cleanup-reports` 정리 크론 인증 키 |
 | `BEAUTY_PROMPT_VERSION` | 선택 | A/B 프롬프트 버전 태그 (기본값: `v2.1`) |
 | `COUPANG_PARTNER_ID` | 선택 | 쿠팡 파트너스 `lptag` (설정 시 쿠팡 도메인 제품 URL만 제휴 링크로 래핑) |
+| `NAVER_CLIENT_ID`, `NAVER_CLIENT_SECRET` | 선택 | Naver Shopping Open API 인증 키 (올리브영·무신사 실제 제품 사진 및 구매 딥링크 보강, 24h TTL 캐시) |
 | `CONTACT_SHEET_URL`, `CONTACT_SLACK_URL` | 선택 | 문의 접수 Apps Script / Slack 웹훅 프록시 |
 | `TRUSTED_PROXY_COUNT` | 선택 | 신뢰 프록시 홉 수 (기본 `1`, XFF 클라이언트 IP 안전 추출용) |
 | `DAILY_ANALYSIS_LIMIT` | 선택 | 일일 무료 분석 한도 (`0`이면 무제한) |
@@ -138,7 +156,7 @@ cp .env.example .env
 # 2. 의존성 설치 (개발/테스트 포함)
 pip install -r requirements-dev.txt
 
-# 3. 린트 & 테스트 (100% 오프라인 모킹, 외부 API 키 불필요 — 88 passed / ruff 0 errors)
+# 3. 린트 & 테스트 (100% 오프라인 모킹, 외부 API 키 불필요 — 102 passed / ruff 0 errors)
 ruff check .
 pytest --cov=analyzer --cov=backend --cov=utils --cov-report=term-missing --cov-fail-under=75
 
