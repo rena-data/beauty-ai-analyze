@@ -20,7 +20,7 @@ import httpx
 from dotenv import load_dotenv
 from fastapi import BackgroundTasks, FastAPI, File, Form, Header, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from PIL import Image, UnidentifiedImageError
 
@@ -45,6 +45,12 @@ from utils.affiliate import (  # noqa: E402
     build_affiliate_url,
     enrich_product_catalog,
     summarize_click_ctr,
+)
+from utils.ctr_reranker import (  # noqa: E402
+    ClickCountCache,
+    aggregate_click_counts,
+    attach_stable_product_ids,
+    rerank_products_by_ctr,
 )
 from utils.image_utils import assess_image_quality, resize_for_analysis  # noqa: E402
 from utils.logger import get_logger  # noqa: E402
@@ -93,6 +99,27 @@ MAX_REPORT_IMAGE_BYTES = 5 * 1024 * 1024
 PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 
 _limiter = RateLimiter()
+_click_count_cache = ClickCountCache(ttl_seconds=300.0)
+
+
+async def _get_cached_season_click_counts(season_type: str) -> dict[str, int]:
+    """Return cached per-season click counts, refreshing from Supabase on TTL miss."""
+    if not supabase_is_configured():
+        return {}
+    cached = _click_count_cache.get(season_type)
+    if cached is not None:
+        return cached
+    try:
+        click_rows = await asyncio.to_thread(get_recent_product_clicks, 30)
+        for s_key in VALID_SEASONS:
+            _click_count_cache.set(
+                s_key,
+                aggregate_click_counts(click_rows, season_type=s_key),
+            )
+        return _click_count_cache.get(season_type) or {}
+    except Exception as exc:
+        logger.warning("ctr_rerank_click_fetch_failed", extra={"error": str(exc)})
+        return {}
 
 
 def _is_valid_uuid(value: str) -> bool:
@@ -469,9 +496,22 @@ async def get_products(season_type: str, gender: str = ""):
             asyncio.to_thread(enrich_catalog_media, fashion_season, "fashion"),
         )
 
+    click_counts = await _get_cached_season_click_counts(season_type)
+
+    beauty_enriched = attach_stable_product_ids(
+        enrich_product_catalog(beauty_season, season_type=season_type),
+        season_type=season_type,
+        product_type="beauty",
+    )
+    fashion_enriched = attach_stable_product_ids(
+        enrich_product_catalog(fashion_season, season_type=season_type),
+        season_type=season_type,
+        product_type="fashion",
+    )
+
     return {
-        "beauty": enrich_product_catalog(beauty_season, season_type=season_type),
-        "fashion": enrich_product_catalog(fashion_season, season_type=season_type),
+        "beauty": rerank_products_by_ctr(beauty_enriched, click_counts, season_type),
+        "fashion": rerank_products_by_ctr(fashion_enriched, click_counts, season_type),
     }
 
 
@@ -570,6 +610,72 @@ async def get_palette(season_type: str):
     if not palette:
         raise HTTPException(400, f"잘못된 시즌 타입: {season_type}")
     return palette
+
+
+_WIDGET_SEASON_META: dict[str, dict[str, str]] = {
+    "spring_warm": {
+        "english_name": "Spring Warm",
+        "accent": "#E8836B",
+        "tagline": "맑고 화사한 코랄·피치 웜톤에 생기를 더하는 컬러",
+    },
+    "summer_cool": {
+        "english_name": "Summer Cool",
+        "accent": "#9E82A8",
+        "tagline": "부드러운 라벤더·로즈 쿨톤의 투명함을 살리는 컬러",
+    },
+    "autumn_warm": {
+        "english_name": "Autumn Warm",
+        "accent": "#B2743B",
+        "tagline": "깊고 고급스러운 테라코타·카멜 웜톤에 어울리는 컬러",
+    },
+    "winter_cool": {
+        "english_name": "Winter Cool",
+        "accent": "#8F243E",
+        "tagline": "선명하고 시크한 버건디·퓨어 화이트 쿨톤에 돋보이는 컬러",
+    },
+}
+
+
+@app.get("/api/widget/config")
+async def get_widget_config(request: Request) -> JSONResponse:
+    """B2B 파트너 커머스 몰 임베드 위젯용 시즌 팔레트 및 메타데이터."""
+    data_dir = ROOT / "data"
+    with open(data_dir / "color_palettes.json", encoding="utf-8") as f:
+        palettes = json.load(f)
+
+    base_url = str(request.base_url).rstrip("/")
+    seasons_payload: dict[str, Any] = {}
+    for season_key in VALID_SEASONS:
+        pal = palettes.get(season_key, {})
+        meta = _WIDGET_SEASON_META.get(season_key, {})
+        seasons_payload[season_key] = {
+            "key": season_key,
+            "name": pal.get("name", season_key),
+            "english_name": meta.get("english_name", season_key),
+            "accent": meta.get("accent", "#9D4E6C"),
+            "tagline": meta.get("tagline", ""),
+            "best": list(pal.get("best", []))[:6],
+            "worst": list(pal.get("worst", []))[:4],
+        }
+
+    payload = {
+        "version": "1.0",
+        "widget_script_url": "/static/js/embed_widget.js",
+        "default_cta": "이 상품 나랑 어울릴까?",
+        "analyze_url": f"{base_url}/",
+        "seasons": seasons_payload,
+        "embed_snippet": (
+            f'<script src="{base_url}/static/js/embed_widget.js" '
+            'data-season="spring_warm" data-product="코랄 립 틴트"></script>'
+        ),
+    }
+    return JSONResponse(
+        content=payload,
+        headers={
+            "Access-Control-Allow-Origin": "*",
+            "Cache-Control": "public, max-age=300",
+        },
+    )
 
 
 def _verify_admin_key(admin_key: str | None) -> None:
