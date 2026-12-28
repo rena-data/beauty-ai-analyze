@@ -1169,6 +1169,8 @@
                         color_hex: item.color_hex ? sanitizeHex(item.color_hex, "#B8965A") : "",
                         image_url: String(item.image_url || "").trim(),
                         buy_url: String(item.buy_url || "").trim(),
+                        is_trending: Boolean(item.is_trending),
+                        ctr_score: Number(item.ctr_score) || 0,
                     });
                 });
             });
@@ -1254,6 +1256,7 @@
                     ' data-wishlisted="' + (isLiked ? "true" : "false") + '">' +
                         '<div class="lookbook-media">' +
                             '<span class="lookbook-retailer-badge ' + (isFashion ? "is-fashion" : "is-beauty") + '">' + escapeHtml(retailer) + "</span>" +
+                            (item.is_trending ? '<span class="lookbook-trending-badge">🔥 인기</span>' : "") +
                             '<button type="button" class="lookbook-heart-btn' + (isLiked ? " is-liked" : "") + '"' +
                             ' data-wishlist-toggle="' + escapeHtml(item.id) + '"' +
                             ' aria-pressed="' + (isLiked ? "true" : "false") + '"' +

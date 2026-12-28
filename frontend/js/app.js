@@ -1128,16 +1128,30 @@ function renderTab(tab) {
             break;
         }
         case "match_share": {
+            const BW = window.BeautyWardrobe;
             el.innerHTML = `
                 ${BP.renderStoryTemplatePicker(r, uploadedImageDataUrl, s)}
                 <div style="margin-top:1.25rem;">${renderFashionMatch(r)}</div>
+                ${BW ? `<div id="wardrobe-slot" style="margin-top:1.25rem;">${BW.renderWardrobePanel(r, s)}</div>` : ""}
             `;
             BP.initStoryTemplatePicker(el, r, uploadedImageDataUrl, s);
             initFashionMatchUpload();
+            if (BW) {
+                const wardrobeSlot = el.querySelector("#wardrobe-slot") || el;
+                BW.initWardrobePanel(wardrobeSlot, r, {
+                    seasonMeta: s,
+                    onJumpToShop: (catKey) => {
+                        pendingShopCategory = catKey || "all";
+                        switchToTab("shop");
+                    },
+                });
+            }
             break;
         }
     }
 }
+
+let pendingShopCategory = "";
 
 async function renderLookbookChapter(el, r) {
     const BP = window.BeautyPremium;
@@ -1155,6 +1169,15 @@ async function renderLookbookChapter(el, r) {
         };
         el.innerHTML = BP.renderLookbookShop(data, r, helpers);
         BP.initLookbookFilters(el, helpers);
+        if (pendingShopCategory) {
+            const targetCat = pendingShopCategory;
+            pendingShopCategory = "";
+            const catBtn = el.querySelector(`[data-filter-category="${CSS.escape ? CSS.escape(targetCat) : targetCat}"]`);
+            if (catBtn) catBtn.click();
+            if (typeof el.scrollIntoView === "function") {
+                el.scrollIntoView({ behavior: "smooth", block: "start" });
+            }
+        }
     } catch {
         el.innerHTML = `<div class="card"><p>추천 제품 정보를 불러올 수 없습니다.</p></div>`;
     }
@@ -1544,9 +1567,14 @@ function productCard(item, type, categoryKey) {
         ? `<a href="${escapeHtml(utmUrl)}" target="_blank" rel="noopener noreferrer" class="buy-link ${isFashion ? "buy-link-fashion" : "buy-link-beauty"}" data-brand="${escapeHtml(brand)}" data-name="${escapeHtml(name)}" data-category="${escapeHtml(rawCategory)}" data-price="${priceNum}" onclick="trackClick(this.dataset.brand,this.dataset.name,this.dataset.category,Number(this.dataset.price)||0)">${ctaLabel}</a>`
         : "";
 
+    const trendingBadge = item.is_trending
+        ? `<span class="product-trending-badge">🔥 인기 급상승</span>`
+        : "";
+
     return `<div class="product-card">
         <div class="product-img${safeImg ? " has-photo" : " is-editorial"}">
             <span class="product-retailer-badge ${isFashion ? "is-fashion" : "is-beauty"}">${retailerBadge}</span>
+            ${trendingBadge}
             ${mediaInner}
         </div>
         <div class="product-body">
