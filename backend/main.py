@@ -46,7 +46,12 @@ from utils.affiliate import (  # noqa: E402
     enrich_product_catalog,
     summarize_click_ctr,
 )
-from utils.ctr_reranker import aggregate_click_counts, rerank_products_by_ctr  # noqa: E402
+from utils.ctr_reranker import (  # noqa: E402
+    ClickCountCache,
+    aggregate_click_counts,
+    attach_stable_product_ids,
+    rerank_products_by_ctr,
+)
 from utils.image_utils import assess_image_quality, resize_for_analysis  # noqa: E402
 from utils.logger import get_logger  # noqa: E402
 from utils.product_media import (  # noqa: E402
@@ -94,6 +99,27 @@ MAX_REPORT_IMAGE_BYTES = 5 * 1024 * 1024
 PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 
 _limiter = RateLimiter()
+_click_count_cache = ClickCountCache(ttl_seconds=300.0)
+
+
+async def _get_cached_season_click_counts(season_type: str) -> dict[str, int]:
+    """Return cached per-season click counts, refreshing from Supabase on TTL miss."""
+    if not supabase_is_configured():
+        return {}
+    cached = _click_count_cache.get(season_type)
+    if cached is not None:
+        return cached
+    try:
+        click_rows = await asyncio.to_thread(get_recent_product_clicks, 30)
+        for s_key in VALID_SEASONS:
+            _click_count_cache.set(
+                s_key,
+                aggregate_click_counts(click_rows, season_type=s_key),
+            )
+        return _click_count_cache.get(season_type) or {}
+    except Exception as exc:
+        logger.warning("ctr_rerank_click_fetch_failed", extra={"error": str(exc)})
+        return {}
 
 
 def _is_valid_uuid(value: str) -> bool:
@@ -470,17 +496,18 @@ async def get_products(season_type: str, gender: str = ""):
             asyncio.to_thread(enrich_catalog_media, fashion_season, "fashion"),
         )
 
-    click_counts: dict[str, int] = {}
-    if supabase_is_configured():
-        try:
-            click_rows = await asyncio.to_thread(get_recent_product_clicks, 30)
-            click_counts = aggregate_click_counts(click_rows, season_type=season_type)
-        except Exception as exc:
-            logger.warning("ctr_rerank_click_fetch_failed", extra={"error": str(exc)})
-            click_counts = {}
+    click_counts = await _get_cached_season_click_counts(season_type)
 
-    beauty_enriched = enrich_product_catalog(beauty_season, season_type=season_type)
-    fashion_enriched = enrich_product_catalog(fashion_season, season_type=season_type)
+    beauty_enriched = attach_stable_product_ids(
+        enrich_product_catalog(beauty_season, season_type=season_type),
+        season_type=season_type,
+        product_type="beauty",
+    )
+    fashion_enriched = attach_stable_product_ids(
+        enrich_product_catalog(fashion_season, season_type=season_type),
+        season_type=season_type,
+        product_type="fashion",
+    )
 
     return {
         "beauty": rerank_products_by_ctr(beauty_enriched, click_counts, season_type),

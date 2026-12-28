@@ -10,11 +10,14 @@ from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
-from backend.main import app
+from backend.main import _click_count_cache, app
 from utils.ctr_reranker import (
     DEFAULT_PRIOR_RATE,
+    ClickCountCache,
     aggregate_click_counts,
+    attach_stable_product_ids,
     make_product_key,
+    make_stable_product_id,
     rerank_products_by_ctr,
 )
 
@@ -120,6 +123,7 @@ def test_api_products_offline_attaches_ctr_metadata() -> None:
 
 
 def test_api_products_online_reranks_with_supabase_clicks() -> None:
+    _click_count_cache.clear()
     # Load the last lip product in spring_warm and simulate high clicks on it
     with open(ROOT / "data" / "beauty_products.json", encoding="utf-8") as f:
         beauty_data = json.load(f)
@@ -145,6 +149,121 @@ def test_api_products_online_reranks_with_supabase_clicks() -> None:
     assert lip_items[0]["name"] == target_item["name"]
     assert lip_items[0]["is_trending"] is True
     assert lip_items[0]["ctr_score"] > lip_items[-1]["ctr_score"]
+
+
+def test_stable_product_ids_survive_ctr_rerank_and_legacy_wishlist_compat() -> None:
+    """P2 Fix 1: Product IDs must be deterministic and unchanged when CTR reorders items."""
+    _click_count_cache.clear()
+    with patch("backend.main.supabase_is_configured", return_value=False):
+        offline_resp = client.get("/api/products/spring_warm")
+    assert offline_resp.status_code == 200
+    offline_lips = offline_resp.json()["beauty"]["lip"]
+    target_item = offline_lips[-1]
+    expected_id = make_stable_product_id(
+        "spring_warm", "beauty", "lip", target_item["brand"], target_item["name"]
+    )
+    assert target_item["id"] == expected_id
+
+    mock_clicks = [
+        {
+            "season_type": "spring_warm",
+            "product_brand": target_item["brand"],
+            "product_name": target_item["name"],
+            "product_category": "lip",
+        }
+        for _ in range(6)
+    ]
+    _click_count_cache.clear()
+    with (
+        patch("backend.main.supabase_is_configured", return_value=True),
+        patch("backend.main.get_recent_product_clicks", return_value=mock_clicks),
+    ):
+        online_resp = client.get("/api/products/spring_warm")
+
+    online_lips = online_resp.json()["beauty"]["lip"]
+    assert online_lips[0]["name"] == target_item["name"]
+    assert online_lips[0]["id"] == expected_id
+
+    # Verify attach_stable_product_ids is non-mutating
+    sample = {"lip": [{"brand": "힌스", "name": "코랄크러시"}]}
+    tagged = attach_stable_product_ids(sample, season_type="spring_warm", product_type="beauty")
+    assert "id" not in sample["lip"][0]
+    assert tagged["lip"][0]["id"] == make_stable_product_id(
+        "spring_warm", "beauty", "lip", "힌스", "코랄크러시"
+    )
+
+    # Verify premium_result.js uses stable item.id and supports legacy index-suffixed wishlist entries
+    node_script = f"""
+const fs = require("fs");
+const vm = require("vm");
+const code = fs.readFileSync({json.dumps(str(PREMIUM_JS))}, "utf8");
+const storage = new Map();
+storage.set("beauty_ai_wishlist_v1", JSON.stringify(["beauty::lip::힌스::코랄크러시::4"]));
+const sandbox = {{
+  console,
+  window: {{}},
+  localStorage: {{
+    getItem: (k) => (storage.has(k) ? storage.get(k) : null),
+    setItem: (k, v) => storage.set(k, String(v)),
+  }},
+}};
+sandbox.globalThis = sandbox;
+vm.runInNewContext(code, sandbox);
+const BP = sandbox.window.BeautyPremium;
+const html = BP.renderLookbookShop(
+  {{
+    beauty: {{
+      lip: [
+        {{ id: "spring_warm::beauty::lip::힌스::코랄크러시", brand: "힌스", name: "코랄크러시", price: 18000 }},
+        {{ brand: "롬앤", name: "피치피치미", price: 13000 }},
+      ],
+    }},
+    fashion: {{}},
+  }},
+  {{ season_type: "spring_warm", season_detail: "봄 웜톤" }}
+);
+console.log(JSON.stringify({{
+  hasStableId: html.includes('data-item-id="spring_warm::beauty::lip::힌스::코랄크러시"'),
+  hasIndexFreeFallbackId: html.includes('data-item-id="beauty::lip::롬앤::피치피치미"'),
+  legacyWishlistStillLiked: html.includes('data-item-id="spring_warm::beauty::lip::힌스::코랄크러시"') && html.includes('data-wishlisted="true"'),
+}}));
+"""
+    res = _run_node(node_script)
+    assert res["hasStableId"] is True
+    assert res["hasIndexFreeFallbackId"] is True
+    assert res["legacyWishlistStillLiked"] is True
+
+
+def test_click_counts_ttl_cache_avoids_per_request_supabase_fetch() -> None:
+    """P2 Fix 2: /api/products should serve cached click aggregates within TTL."""
+    _click_count_cache.clear()
+    mock_clicks = [
+        {
+            "season_type": "spring_warm",
+            "product_brand": "힌스",
+            "product_name": "로 글로우 젤 틴트 #코랄크러시",
+            "product_category": "lip",
+        }
+        for _ in range(5)
+    ]
+
+    with (
+        patch("backend.main.supabase_is_configured", return_value=True),
+        patch("backend.main.get_recent_product_clicks", return_value=mock_clicks) as mock_fetch,
+    ):
+        r1 = client.get("/api/products/spring_warm")
+        r2 = client.get("/api/products/spring_warm")
+        r3 = client.get("/api/products/autumn_warm")
+
+    assert r1.status_code == 200
+    assert r2.status_code == 200
+    assert r3.status_code == 200
+    assert mock_fetch.call_count == 1
+
+    # Also verify ClickCountCache expires when TTL elapses
+    short_cache = ClickCountCache(ttl_seconds=0.0)
+    short_cache.set("spring_warm", {"a::b": 3})
+    assert short_cache.get("spring_warm") is None
 
 
 def test_api_widget_config_returns_palettes_and_metadata() -> None:
@@ -240,7 +359,7 @@ const countAfterRemove = BW.getItems().length;
 
 console.log(JSON.stringify({{
   storageKeyPresent: storage.has("beauty_ai_wardrobe_v1"),
-  diagSaved: Boolean(diag && diag.season_type === "spring_warm"),
+  diagSaved: Boolean(diag && diag.ok && diag.entry && diag.entry.season_type === "spring_warm"),
   addLipOk: addLip.ok,
   addTopOk: addTop.ok,
   badCatRejected: !badCat.ok,
@@ -253,7 +372,7 @@ console.log(JSON.stringify({{
   importBadRejected: !importBad.ok,
   importOk: importOk.ok,
   countAfterImport,
-  removed,
+  removed: Boolean(removed && removed.ok),
   countAfterRemove,
 }}));
 """
@@ -275,6 +394,54 @@ console.log(JSON.stringify({{
     assert res["countAfterImport"] == 2
     assert res["removed"] is True
     assert res["countAfterRemove"] == 1
+
+
+def test_wardrobe_js_reports_storage_persistence_failures() -> None:
+    """P2 Fix 3: Storage quota/unavailable errors must return ok: false with actionable message."""
+    node_script = f"""
+const fs = require("fs");
+const vm = require("vm");
+const code = fs.readFileSync({json.dumps(str(WARDROBE_JS))}, "utf8");
+
+// Case A: localStorage.setItem throws QuotaExceededError
+const throwingSandbox = {{
+  console,
+  window: {{}},
+  localStorage: {{
+    getItem: () => null,
+    setItem: () => {{ throw new Error("QuotaExceededError"); }},
+  }},
+}};
+throwingSandbox.globalThis = throwingSandbox;
+vm.runInNewContext(code, throwingSandbox);
+const BW1 = throwingSandbox.window.BeautyWardrobe;
+
+const addRes = BW1.addItem({{ category: "lip", brand: "롬앤", name: "피치피치미" }});
+const diagRes = BW1.saveDiagnosis({{ season_type: "spring_warm", season_detail: "봄 웜톤" }});
+const importRes = BW1.importJson(JSON.stringify({{ items: [{{ category: "lip", name: "틴트" }}], history: [] }}));
+
+// Case B: localStorage unavailable
+const noStorageSandbox = {{
+  console,
+  window: {{}},
+}};
+noStorageSandbox.globalThis = noStorageSandbox;
+vm.runInNewContext(code, noStorageSandbox);
+const BW2 = noStorageSandbox.window.BeautyWardrobe;
+const noStoreRes = BW2.addItem({{ category: "top", brand: "무신사", name: "크림 니트" }});
+
+console.log(JSON.stringify({{
+  addFailed: addRes.ok === false && Boolean(addRes.error),
+  diagFailed: diagRes.ok === false && Boolean(diagRes.error),
+  importFailed: importRes.ok === false && Boolean(importRes.error),
+  noStoreFailed: noStoreRes.ok === false && Boolean(noStoreRes.error),
+}}));
+"""
+    res = _run_node(node_script)
+    assert res["addFailed"] is True
+    assert res["diagFailed"] is True
+    assert res["importFailed"] is True
+    assert res["noStoreFailed"] is True
 
 
 # ─── 5. B2B Embed Widget Behavior & XSS Tests (Node VM) ───────────────────────

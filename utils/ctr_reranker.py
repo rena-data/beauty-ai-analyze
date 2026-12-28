@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import threading
+import time
 from collections import Counter
 from typing import Any
 
@@ -9,15 +11,109 @@ DEFAULT_PRIOR_WEIGHT = 5.0
 DEFAULT_PRIOR_RATE = 0.05
 DEFAULT_TRENDING_MIN_CLICKS = 2
 DEFAULT_MAX_TRENDING_PER_CATEGORY = 2
+DEFAULT_CLICK_CACHE_TTL_SECONDS = 300.0
 
 
 def _normalize_token(value: Any) -> str:
     return " ".join(str(value or "").strip().lower().split())
 
 
+def _slug_part(value: Any) -> str:
+    return _normalize_token(value).replace(" ", "_")
+
+
 def make_product_key(brand: Any, name: Any) -> str:
     """Build a normalized lookup key for a product."""
     return f"{_normalize_token(brand)}::{_normalize_token(name)}"
+
+
+def make_stable_product_id(
+    season_type: str,
+    product_type: str,
+    category_key: str,
+    brand: Any,
+    name: Any,
+) -> str:
+    """Build a deterministic, order-independent product ID."""
+    parts = [
+        _slug_part(season_type),
+        _slug_part(product_type),
+        _slug_part(category_key),
+        _slug_part(brand),
+        _slug_part(name),
+    ]
+    return "::".join(parts)
+
+
+def attach_stable_product_ids(
+    products_by_cat: dict[str, Any],
+    *,
+    season_type: str,
+    product_type: str,
+) -> dict[str, Any]:
+    """Return a copy of ``products_by_cat`` with deterministic ``id`` on every item.
+
+    Assigning IDs before CTR re-ranking ensures wishlist keys remain stable
+    regardless of how click popularity reorders products.
+    """
+    if not isinstance(products_by_cat, dict):
+        return {}
+
+    result: dict[str, Any] = {}
+    for category_key, items in products_by_cat.items():
+        if not isinstance(items, list):
+            result[category_key] = items
+            continue
+        tagged_items: list[Any] = []
+        for item in items:
+            if not isinstance(item, dict):
+                tagged_items.append(item)
+                continue
+            item_copy = dict(item)
+            existing_id = str(item_copy.get("id") or "").strip()
+            if not existing_id:
+                item_copy["id"] = make_stable_product_id(
+                    season_type=season_type,
+                    product_type=product_type,
+                    category_key=str(category_key),
+                    brand=item_copy.get("brand"),
+                    name=item_copy.get("name"),
+                )
+            tagged_items.append(item_copy)
+        result[category_key] = tagged_items
+    return result
+
+
+class ClickCountCache:
+    """Lightweight thread-safe in-memory TTL cache for aggregated season click counts."""
+
+    def __init__(self, ttl_seconds: float = DEFAULT_CLICK_CACHE_TTL_SECONDS) -> None:
+        self._ttl_seconds = max(0.0, float(ttl_seconds))
+        self._lock = threading.Lock()
+        self._entries: dict[str, tuple[float, dict[str, int]]] = {}
+
+    def get(self, season_type: str) -> dict[str, int] | None:
+        key = _normalize_token(season_type)
+        now = time.monotonic()
+        with self._lock:
+            entry = self._entries.get(key)
+            if entry is None:
+                return None
+            expires_at, counts = entry
+            if now >= expires_at:
+                self._entries.pop(key, None)
+                return None
+            return dict(counts)
+
+    def set(self, season_type: str, counts: dict[str, int]) -> None:
+        key = _normalize_token(season_type)
+        expires_at = time.monotonic() + self._ttl_seconds
+        with self._lock:
+            self._entries[key] = (expires_at, dict(counts))
+
+    def clear(self) -> None:
+        with self._lock:
+            self._entries.clear()
 
 
 def aggregate_click_counts(

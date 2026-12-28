@@ -198,20 +198,33 @@
     function saveState(state) {
         var normalized = normalizeState(state);
         var store = getStorage();
-        if (store) {
-            try {
-                store.setItem(STORAGE_KEY, JSON.stringify(normalized));
-            } catch (_err) {
-                // Storage quota exceeded or restricted environment
-            }
+        if (!store) {
+            return {
+                ok: false,
+                state: normalized,
+                error: "브라우저 저장소(localStorage)를 사용할 수 없어 변경 사항을 저장하지 못했습니다.",
+            };
         }
-        return normalized;
+        try {
+            store.setItem(STORAGE_KEY, JSON.stringify(normalized));
+            return { ok: true, state: normalized };
+        } catch (_err) {
+            return {
+                ok: false,
+                state: normalized,
+                error: "브라우저 저장 공간이 부족하거나 개인정보 보호 모드로 인해 저장에 실패했습니다.",
+            };
+        }
     }
 
     function saveDiagnosis(result) {
-        if (!result || typeof result !== "object") return null;
+        if (!result || typeof result !== "object") {
+            return { ok: false, error: "저장할 진단 결과가 없습니다." };
+        }
         var st = String(result.season_type || "").trim();
-        if (!SEASON_LABELS[st]) return null;
+        if (!SEASON_LABELS[st]) {
+            return { ok: false, error: "유효한 퍼스널컬러 시즌 정보가 아닙니다." };
+        }
 
         var state = loadState();
         var bestColors = Array.isArray(result.best_colors)
@@ -233,15 +246,17 @@
             saved_at: new Date().toISOString(),
         };
 
-        // Avoid exact duplicate of the latest diagnosis entry with same share_id or identical detail/conclusion
         var filtered = state.history.filter(function (h) {
             if (result.share_id && h.id === entry.id) return false;
             return true;
         });
         filtered.unshift(entry);
         state.history = filtered.slice(0, MAX_HISTORY);
-        saveState(state);
-        return entry;
+        var saveRes = saveState(state);
+        if (!saveRes.ok) {
+            return { ok: false, error: saveRes.error };
+        }
+        return { ok: true, entry: entry };
     }
 
     function getHistory() {
@@ -277,23 +292,29 @@
         if (state.items.length > MAX_ITEMS) {
             state.items = state.items.slice(0, MAX_ITEMS);
         }
-        saveState(state);
+        var saveRes = saveState(state);
+        if (!saveRes.ok) {
+            return { ok: false, error: saveRes.error };
+        }
         return { ok: true, item: item };
     }
 
     function removeItem(itemId) {
         var targetId = String(itemId || "").trim();
-        if (!targetId) return false;
+        if (!targetId) return { ok: false, error: "삭제할 아이템 ID가 없습니다." };
         var state = loadState();
         var before = state.items.length;
         state.items = state.items.filter(function (it) {
             return it.id !== targetId;
         });
         if (state.items.length !== before) {
-            saveState(state);
-            return true;
+            var saveRes = saveState(state);
+            if (!saveRes.ok) {
+                return { ok: false, error: saveRes.error };
+            }
+            return { ok: true, removed: true };
         }
-        return false;
+        return { ok: false, error: "해당 아이템을 찾을 수 없습니다." };
     }
 
     function getItems(filterCategory) {
@@ -388,11 +409,14 @@
             return { ok: false, error: "items 또는 history 배열이 필요합니다." };
         }
 
-        var saved = saveState(parsed);
+        var saveRes = saveState(parsed);
+        if (!saveRes.ok) {
+            return { ok: false, error: saveRes.error };
+        }
         return {
             ok: true,
-            items_count: saved.items.length,
-            history_count: saved.history.length,
+            items_count: saveRes.state.items.length,
+            history_count: saveRes.state.history.length,
         };
     }
 
@@ -570,10 +594,10 @@
         if (saveDiagBtn) {
             saveDiagBtn.addEventListener("click", function () {
                 var saved = saveDiagnosis(result);
-                if (saved) {
+                if (saved && saved.ok) {
                     rerender("진단 결과가 내 옷장 히스토리에 저장되었습니다.");
                 } else {
-                    setStatus("저장할 진단 결과가 없습니다.");
+                    setStatus((saved && saved.error) || "저장할 진단 결과가 없습니다.");
                 }
             });
         }
@@ -605,8 +629,11 @@
         for (var i = 0; i < removeBtns.length; i += 1) {
             removeBtns[i].addEventListener("click", function (e) {
                 var id = e.currentTarget.getAttribute("data-wardrobe-remove");
-                if (removeItem(id)) {
+                var res = removeItem(id);
+                if (res && res.ok) {
                     rerender("아이템이 삭제되었습니다.");
+                } else if (res && res.error) {
+                    setStatus(res.error);
                 }
             });
         }
@@ -666,6 +693,7 @@
         CATEGORIES: CATEGORIES,
         escapeHtml: escapeHtml,
         loadState: loadState,
+        saveState: saveState,
         saveDiagnosis: saveDiagnosis,
         getHistory: getHistory,
         addItem: addItem,

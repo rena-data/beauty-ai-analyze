@@ -1117,15 +1117,27 @@
         }
     }
 
-    function toggleWishlist(itemId) {
+    function toggleWishlist(itemId, legacyPrefix) {
         const id = String(itemId || "").trim();
         if (!id) return { wishlisted: false, list: getWishlist() };
         const current = getWishlist();
         const idx = current.indexOf(id);
+        const legacyIdx = legacyPrefix
+            ? current.findIndex(function (entry) {
+                  return entry === legacyPrefix || entry.indexOf(legacyPrefix + "::") === 0;
+              })
+            : -1;
         let wishlisted = false;
-        if (idx >= 0) {
-            current.splice(idx, 1);
-            wishlisted = false;
+        if (idx >= 0 || legacyIdx >= 0) {
+            const filtered = current.filter(function (entry) {
+                if (entry === id) return false;
+                if (legacyPrefix && (entry === legacyPrefix || entry.indexOf(legacyPrefix + "::") === 0)) {
+                    return false;
+                }
+                return true;
+            });
+            saveWishlist(filtered);
+            return { wishlisted: false, list: filtered };
         } else {
             current.push(id);
             wishlisted = true;
@@ -1141,9 +1153,25 @@
         return "over50k";
     }
 
-    function buildLookbookItemId(item, type, catKey, idx) {
-        const base = [type, catKey, item.brand || "", item.name || "", idx].join("::");
+    function buildLegacyLookbookPrefix(item, type, catKey) {
+        const base = [type, catKey, item.brand || "", item.name || ""].join("::");
         return base.toLowerCase().replace(/\s+/g, "_");
+    }
+
+    function buildLookbookItemId(item, type, catKey) {
+        if (item && typeof item === "object" && item.id && String(item.id).trim()) {
+            return String(item.id).trim();
+        }
+        return buildLegacyLookbookPrefix(item || {}, type, catKey);
+    }
+
+    function isWishlistMatch(wishlist, itemId, legacyPrefix) {
+        if (!Array.isArray(wishlist) || !wishlist.length) return false;
+        if (wishlist.indexOf(itemId) >= 0) return true;
+        if (!legacyPrefix) return false;
+        return wishlist.some(function (entry) {
+            return entry === legacyPrefix || entry.indexOf(legacyPrefix + "::") === 0;
+        });
     }
 
     function flattenLookbookProducts(productsData) {
@@ -1156,10 +1184,12 @@
         groups.forEach(function (grp) {
             grp.cats.forEach(function (catKey) {
                 const list = Array.isArray(grp.source[catKey]) ? grp.source[catKey] : [];
-                list.forEach(function (item, idx) {
+                list.forEach(function (item) {
                     if (!item || typeof item !== "object") return;
+                    const legacyPrefix = buildLegacyLookbookPrefix(item, grp.type, catKey);
                     items.push({
-                        id: String(item.id || buildLookbookItemId(item, grp.type, catKey, idx)),
+                        id: buildLookbookItemId(item, grp.type, catKey),
+                        legacy_prefix: legacyPrefix,
                         type: grp.type,
                         category: catKey,
                         brand: String(item.brand || "").trim(),
@@ -1224,7 +1254,7 @@
                 const safeImg = isSafeHttpUrl(item.image_url) ? item.image_url : "";
                 const safeBuy = isSafeHttpUrl(item.buy_url) ? appendUtmFn(item.buy_url, data.season_type || "") : "";
                 const accentHex = item.color_hex || meta.accent;
-                const isLiked = wishlist.indexOf(item.id) >= 0;
+                const isLiked = isWishlistMatch(wishlist, item.id, item.legacy_prefix);
                 const priceBucket = getPriceBucket(item.price);
 
                 const placeholderHtml =
@@ -1259,6 +1289,7 @@
                             (item.is_trending ? '<span class="lookbook-trending-badge">🔥 인기</span>' : "") +
                             '<button type="button" class="lookbook-heart-btn' + (isLiked ? " is-liked" : "") + '"' +
                             ' data-wishlist-toggle="' + escapeHtml(item.id) + '"' +
+                            ' data-wishlist-legacy="' + escapeHtml(item.legacy_prefix || "") + '"' +
                             ' aria-pressed="' + (isLiked ? "true" : "false") + '"' +
                             ' aria-label="' + escapeHtml(item.name + " 찜하기") + '">' +
                                 (isLiked ? "♥" : "♡") +
@@ -1387,7 +1418,8 @@
             const heartBtn = e.target && e.target.closest ? e.target.closest("[data-wishlist-toggle]") : null;
             if (heartBtn && root.contains(heartBtn)) {
                 const itemId = heartBtn.dataset.wishlistToggle;
-                const res = toggleWishlist(itemId);
+                const legacyPrefix = heartBtn.dataset.wishlistLegacy || "";
+                const res = toggleWishlist(itemId, legacyPrefix);
                 const card = heartBtn.closest(".lookbook-card");
                 if (card) card.dataset.wishlisted = res.wishlisted ? "true" : "false";
                 heartBtn.classList.toggle("is-liked", res.wishlisted);
