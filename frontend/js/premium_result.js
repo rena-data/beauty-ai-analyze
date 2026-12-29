@@ -2003,6 +2003,523 @@
         }
     }
 
+    // ─── Feature 7: Premium 10-Section Style Book PDF (₩2,900) ───
+    const STYLEBOOK_PRICE_KRW = 2900;
+    const STYLEBOOK_DEMO_COUPON = "BEAUTY2026";
+
+    const STYLEBOOK_SECTIONS = [
+        { num: "01", title: "시즌 드레이핑 요약", free: true },
+        { num: "02", title: "시그니처 BEST 3 & WORST 팔레트", free: true },
+        { num: "03", title: "캡슐 워드로브 12피스", free: false },
+        { num: "04", title: "헤어 컬러 & 펌·컷 가이드", free: false },
+        { num: "05", title: "아이웨어 프레임 & 렌즈 가이드", free: false },
+        { num: "06", title: "메이크업 쉐이드 카드", free: false },
+        { num: "07", title: "주얼리 메탈 & 패브릭 텍스처", free: false },
+        { num: "08", title: "TPO 상황별 코디 포뮬러", free: false },
+        { num: "09", title: "60-30-10 컬러 배색 공식", free: false },
+        { num: "10", title: "올리브영·무신사 쇼핑 체크리스트", free: false },
+    ];
+
+    const STYLEBOOK_SEASON_GUIDES = {
+        spring_warm: {
+            capsule: [
+                "크림 아이보리 코튼 셔츠", "피치 블러쉬 캐시미어 니트", "코랄 포인트 가디건",
+                "라이트 카멜 트렌치코트", "웜 베이지 와이드 슬랙스", "라이트 블루 스트레이트 데님",
+                "버터 크림 플리츠 스커트", "샴페인 골드 실크 블라우스", "에크루 트위드 자켓",
+                "탄 레더 로퍼", "크림 캔버스 토트백", "라이트 골드 미니 이어링",
+            ],
+            hair: "밀크 브라운 · 허니 브라운 · 애프리콧 베이지 (명도 7~9레벨) / 가벼운 C컬·레이어드 컷",
+            eyewear: "라이트 샴페인 골드 메탈테 · 클리어 피치/베이지 아세테이트 · 브라운 틴트 렌즈",
+            makeup: {
+                base: "21호 뉴트럴 웜 · 글로우/새틴 피니시",
+                lip: "코랄 피치 · 살몬 핑크 · 맑은 탠저린 글로스",
+                eye: "애프리콧 쉬머 · 피치 브라운 · 골드 펄 포인트",
+                cheek: "살구 블러셔 · 라이트 코랄 크림 치크",
+            },
+            jewelry: "라이트 옐로우 골드 · 샴페인 골드 · 담수 진주 / 가벼운 코튼·리넨·실크·부클레",
+            tpo: [
+                "오피스: 피치 블러쉬 블라우스 + 웜 토프 슬랙스 + 로지 살몬 립",
+                "데이트: 코랄 니트 + 버터 크림 스커트 + 진주 포인트 이어링",
+                "하객룩: 샴페인 아이보리 원피스 + 라이트 카멜 자켓 + 누드 베이지 펌프스",
+            ],
+            ratio: "베이스 60% (웜 아이보리/크림) · 서브 30% (라이트 카멜/베이지) · 포인트 10% (코랄 피치)",
+            checklist: [
+                "[올리브영] 맑은 코랄·피치 계열 글로시 틴트 1종",
+                "[올리브영] 살구빛 쉬머 4구 아이섀도우 팔레트",
+                "[무신사] 웜 아이보리 코튼 옥스포드 셔츠",
+                "[무신사] 라이트 카멜 세미와이드 슬랙스",
+            ],
+        },
+        summer_cool: {
+            capsule: [
+                "소프트 화이트 포플린 셔츠", "파우더 블루 옥스포드 셔츠", "소프트 라벤더 가디건",
+                "쿨 라이트 그레이 울 자켓", "슬레이트 네이비 테일러드 슬랙스", "아이스 블루 데님",
+                "더스티 로즈 플레어 스커트", "실버 그레이 캐시미어 니트", "차콜 싱글 코트",
+                "화이트 스니커즈 / 실버 플랫", "쿨 그레이지 레더 숄더백", "화이트 실버 드롭 이어링",
+            ],
+            hair: "애쉬 브라운 · 코코아 브라운 · 블루 블랙 (붉은기·노란기 최소화) / 내추럴 S컬·중단발 레이어드",
+            eyewear: "실버·로즈골드 슬림 메탈테 · 클리어 그레이/라벤더 뿔테 · 그레이/로즈 틴트 렌즈",
+            makeup: {
+                base: "19~21호 핑크 베이스 · 세미매트/투명 광채",
+                lip: "모브 로즈 · 더스티 핑크 · 라즈베리 틴트",
+                eye: "소프트 모브 · 쿨 토프 · 실버 핑크 펄",
+                cheek: "라벤더 핑크 · 파스텔 로즈 파우더 치크",
+            },
+            jewelry: "화이트 실버 · 플래티넘 · 화이트 골드 · 쿨 펄 / 시폰·실크·파인울·코튼",
+            tpo: [
+                "오피스: 소프트 화이트 셔츠 + 슬레이트 네이비 슬랙스 + 더스티 핑크 립",
+                "데이트: 라일락 라벤더 니트 + 차콜 스커트 + 실버 진주 주얼리",
+                "하객룩: 파우더 블루 원피스 + 쿨 그레이 자켓 + 실버 스트랩 힐",
+            ],
+            ratio: "베이스 60% (소프트 화이트/쿨 그레이) · 서브 30% (슬레이트 네이비) · 포인트 10% (라벤더/로즈)",
+            checklist: [
+                "[올리브영] 모브 로즈·쿨 핑크 벨벳/워터 틴트",
+                "[올리브영] 라벤더 파스텔 파우더 블러셔",
+                "[무신사] 파우더 블루 릴렉스 핏 셔츠",
+                "[무신사] 슬레이트 네이비 투턱 슬랙스",
+            ],
+        },
+        autumn_warm: {
+            capsule: [
+                "오트밀 크림 리브드 니트", "웜 카멜 테일러드 자켓", "테라코타 브릭 가디건",
+                "딥 올리브 필드 자켓", "초콜릿 브라운 와이드 팬츠", "인디고 생지 데님",
+                "샌드 베이지 롱 스커트", "에스프레소 터틀넥 니트", "카멜 핸드메이드 코트",
+                "스웨이드 브라운 앵클부츠", "코냑 레더 토트백", "앤틱 골드 볼드 링/이어링",
+            ],
+            hair: "초코 브라운 · 모카 브라운 · 카퍼/마호가니 브라운 / 풍성한 굵은 웨이브·롱 레이어드",
+            eyewear: "앤틱 골드·브론즈 메탈테 · 호피(토터스쉘) 아세테이트 · 브라운/그린 선글라스 렌즈",
+            makeup: {
+                base: "21~23호 옐로우/골든 베이지 · 벨벳 매트 피니시",
+                lip: "칠리 테라코타 · 누드 브릭 · 메이플 레드",
+                eye: "매트 음영 브라운 · 번트 시에나 · 브론즈 펄",
+                cheek: "베이크드 누드 · 시나몬 베이지 블러셔",
+            },
+            jewelry: "앤틱 골드 · 브러시드 골드 · 브론즈 · 호박(앰버) / 스웨이드·트위드·코듀로이·울",
+            tpo: [
+                "오피스: 웜 카멜 자켓 + 초콜릿 브라운 팬츠 + 누드 브릭 립",
+                "데이트: 번트 시에나 니트 + 샌드 베이지 스커트 + 앤틱 골드 이어링",
+                "하객룩: 에스프레소 브라운 원피스 + 오트밀 코트 + 스웨이드 펌프스",
+            ],
+            ratio: "베이스 60% (오트밀/카멜) · 서브 30% (초콜릿/올리브) · 포인트 10% (테라코타/머스타드)",
+            checklist: [
+                "[올리브영] 브릭·칠리 테라코타 매트 립스틱",
+                "[올리브영] 음영 브라운·카멜 9구 아이 팔레트",
+                "[무신사] 웜 카멜 싱글 블레이저",
+                "[무신사] 초콜릿 브라운 와이드 울 팬츠",
+            ],
+        },
+        winter_cool: {
+            capsule: [
+                "크리스프 퓨어 화이트 셔츠", "제트 블랙 테일러드 블레이저", "미드나잇 네이비 니트",
+                "크림슨 와인 포인트 가디건", "옵시디언 블랙 슬랙스", "블랙 생지 스트레이트 데님",
+                "아이스 실버 새틴 스커트", "로열 블루 스트라이프 셔츠", "블랙 롱 캐시미어 코트",
+                "페이턴트 블랙 로퍼/힐", "블랙 미니멀 레더 백", "미러 실버/크리스탈 이어링",
+            ],
+            hair: "제트 블랙 · 블루 블랙 · 다크 에스프레소 (윤기 있는 생머리) / 칼단발·슬릭 스트레이트",
+            eyewear: "블랙 유광 아세테이트 · 미러 실버/건메탈 프레임 · 다크 그레이/블랙 렌즈",
+            makeup: {
+                base: "19~21호 쿨 아이보리/포슬린 · 매끈한 세미매트",
+                lip: "체리 플럼 · 딥 버건디 · 푸시아 베리 · 트루 레드",
+                eye: "쿨 그레이 · 플럼 브라운 · 크리스탈 실버 글리터",
+                cheek: "쿨 핑크 · 아주 옅은 베리 틴트 치크",
+            },
+            jewelry: "미러 실버 · 플래티넘 · 화이트 골드 · 다이아/크리스탈 / 가죽·새틴·하이게이지 울",
+            tpo: [
+                "오피스: 아이스 실버 셔츠 + 미드나잇 네이비 팬츠 + 딥 버건디 립",
+                "데이트: 크림슨 와인 니트 + 제트 블랙 스커트 + 크리스탈 실버 이어링",
+                "하객룩: 제트 블랙 드레스 + 퓨어 화이트 칼라/백 + 미러 실버 주얼리",
+            ],
+            ratio: "베이스 60% (제트 블랙/퓨어 화이트) · 서브 30% (미드나잇 네이비) · 포인트 10% (트루 레드/버건디)",
+            checklist: [
+                "[올리브영] 체리 플럼·트루 레드 고발색 립 틴트",
+                "[올리브영] 쿨 모노톤·실버 글리터 아이 팔레트",
+                "[무신사] 크리스프 퓨어 화이트 포플린 셔츠",
+                "[무신사] 제트 블랙 오버핏 테일러드 자켓",
+            ],
+        },
+    };
+
+    function renderPremiumStyleBookCard(r, seasonMeta) {
+        const data = r || {};
+        const meta = resolveSeasonMeta(data, seasonMeta);
+        const bestTop3 = extractBestSwatches(data, meta).slice(0, 3);
+        const summaryLine =
+            String(data.one_line_conclusion || "").trim() || meta.vibe;
+        const seasonTitle = String(data.season_detail || meta.ko);
+
+        const top3Html = bestTop3
+            .map(function (sw) {
+                return (
+                    '<div class="stylebook-preview-swatch">' +
+                        '<span class="stylebook-preview-chip" style="background:' + escapeHtml(sw.hex) + ';"></span>' +
+                        '<div class="stylebook-preview-swatch-meta">' +
+                            '<strong>' + escapeHtml(sw.color) + "</strong>" +
+                            '<span>' + escapeHtml(sw.hex) + "</span>" +
+                        "</div>" +
+                    "</div>"
+                );
+            })
+            .join("");
+
+        const lockedListHtml = STYLEBOOK_SECTIONS.slice(2)
+            .map(function (sec) {
+                return (
+                    '<li class="stylebook-toc-item is-locked">' +
+                        '<span class="stylebook-toc-num">' + escapeHtml(sec.num) + "</span>" +
+                        '<span class="stylebook-toc-title">' + escapeHtml(sec.title) + "</span>" +
+                        '<span class="stylebook-toc-lock" aria-hidden="true">LOCKED</span>' +
+                    "</li>"
+                );
+            })
+            .join("");
+
+        return (
+            '<section class="stylebook-card card" data-stylebook-card data-season="' + escapeHtml(meta.key) + '">' +
+                '<div class="stylebook-card-head">' +
+                    '<div>' +
+                        '<span class="editorial-eyebrow">PREMIUM EDITORIAL EDITION · 10 SECTIONS</span>' +
+                        '<h3 class="stylebook-card-title">프리미엄 스타일 북 PDF <span class="stylebook-price-pill">₩2,900</span></h3>' +
+                        '<p class="section-sub">진단 결과를 평생 소장하는 10-섹션 맞춤 스타일 매뉴얼 · 인쇄 및 PDF 1-클릭 저장</p>' +
+                    "</div>" +
+                    '<div class="stylebook-price-box">' +
+                        '<span class="stylebook-price-orig">₩9,900</span>' +
+                        '<strong class="stylebook-price-now">₩2,900</strong>' +
+                        '<span class="stylebook-price-tag">71% 런칭 특가 · 평생 소장</span>' +
+                    "</div>" +
+                "</div>" +
+
+                '<div class="stylebook-preview-box">' +
+                    '<div class="stylebook-preview-label">FREE PREVIEW · 무료 미리보기 (01~02 섹션)</div>' +
+                    '<div class="stylebook-preview-season">' +
+                        '<span class="stylebook-preview-badge" style="color:' + escapeHtml(meta.accent) + ';">' +
+                            escapeHtml(meta.emoji + " " + seasonTitle) +
+                        "</span>" +
+                        '<p class="stylebook-preview-summary">' + escapeHtml(summaryLine) + "</p>" +
+                    "</div>" +
+                    '<div class="stylebook-preview-swatches">' + top3Html + "</div>" +
+                "</div>" +
+
+                '<div class="stylebook-locked-wrap">' +
+                    '<div class="stylebook-locked-label">잠금 해제 시 열람 가능한 03~10 프리미엄 섹션</div>' +
+                    '<ul class="stylebook-toc-grid">' + lockedListHtml + "</ul>" +
+                "</div>" +
+
+                '<div class="stylebook-card-actions">' +
+                    '<button type="button" class="btn-primary stylebook-open-btn" data-stylebook-open>' +
+                        "프리미엄 스타일 북 PDF 열기 (₩2,900)" +
+                    "</button>" +
+                    '<p class="stylebook-demo-hint">체험·리뷰용 데모 쿠폰 <code>' + escapeHtml(STYLEBOOK_DEMO_COUPON) + "</code>으로 무료 잠금 해제를 바로 테스트할 수 있어요.</p>" +
+                "</div>" +
+            "</section>"
+        );
+    }
+
+    function renderStyleBookPrintableHtml(r, seasonMeta, unlockInfo) {
+        const data = r || {};
+        const meta = resolveSeasonMeta(data, seasonMeta);
+        const guide = STYLEBOOK_SEASON_GUIDES[meta.key] || STYLEBOOK_SEASON_GUIDES.spring_warm;
+        const bestSwatches = extractBestSwatches(data, meta).slice(0, 5);
+        const worstSwatches = extractWorstSwatches(data, meta).slice(0, 4);
+        const seasonTitle = String(data.season_detail || meta.ko);
+        const summaryLine = String(data.one_line_conclusion || "").trim() || meta.vibe;
+        const unlockMethod = unlockInfo && unlockInfo.coupon_code
+            ? "쿠폰 적용 (" + unlockInfo.coupon_code + ")"
+            : "결제 완료 (₩2,900)";
+
+        const bestChips = bestSwatches
+            .map(function (c) {
+                return (
+                    '<div class="sb-swatch-item">' +
+                        '<span class="sb-swatch-color" style="background:' + escapeHtml(c.hex) + ';"></span>' +
+                        '<strong>' + escapeHtml(c.color) + "</strong>" +
+                        '<small>' + escapeHtml(c.hex) + "</small>" +
+                    "</div>"
+                );
+            })
+            .join("");
+
+        const worstChips = worstSwatches
+            .map(function (c) {
+                return (
+                    '<div class="sb-swatch-item is-worst">' +
+                        '<span class="sb-swatch-color" style="background:' + escapeHtml(c.hex) + ';"></span>' +
+                        '<strong>' + escapeHtml(c.color) + "</strong>" +
+                        '<small>' + escapeHtml(c.hex) + "</small>" +
+                    "</div>"
+                );
+            })
+            .join("");
+
+        const capsuleHtml = guide.capsule
+            .map(function (item, idx) {
+                return (
+                    '<li><span class="sb-idx">' + String(idx + 1).padStart(2, "0") + "</span> " +
+                    escapeHtml(item) + "</li>"
+                );
+            })
+            .join("");
+
+        const tpoHtml = guide.tpo
+            .map(function (line) {
+                return "<li>" + escapeHtml(line) + "</li>";
+            })
+            .join("");
+
+        const checklistHtml = guide.checklist
+            .map(function (line) {
+                return '<li><span class="sb-check-box">☐</span> ' + escapeHtml(line) + "</li>";
+            })
+            .join("");
+
+        return (
+            '<article class="stylebook-print-sheet" data-stylebook-printable>' +
+                '<header class="sb-print-cover">' +
+                    '<div class="sb-print-eyebrow">BEAUTY AI ANALYZE · PERSONAL STYLE BOOK</div>' +
+                    '<h2 class="sb-print-title">' + escapeHtml(seasonTitle) + " 10-섹션 스타일 북</h2>" +
+                    '<p class="sb-print-sub">' + escapeHtml(meta.en) + " · " + escapeHtml(unlockMethod) + "</p>" +
+                "</header>" +
+
+                '<section class="sb-section"><h4>01. 시즌 드레이핑 요약</h4>' +
+                    '<p>' + escapeHtml(summaryLine) + "</p>" +
+                    '<p class="sb-muted">' + escapeHtml(String(data.undertone || meta.en)) + " · " + escapeHtml(String(data.skin_description || meta.vibe)) + "</p>" +
+                "</section>" +
+
+                '<section class="sb-section"><h4>02. 시그니처 BEST &amp; WORST 팔레트</h4>' +
+                    '<div class="sb-sublabel">BEST PALETTE</div><div class="sb-swatch-grid">' + bestChips + "</div>" +
+                    '<div class="sb-sublabel">WORST PALETTE</div><div class="sb-swatch-grid">' + worstChips + "</div>" +
+                "</section>" +
+
+                '<section class="sb-section"><h4>03. 캡슐 워드로브 12피스 (Capsule Wardrobe)</h4>' +
+                    '<ul class="sb-capsule-grid">' + capsuleHtml + "</ul>" +
+                "</section>" +
+
+                '<section class="sb-section"><h4>04. 헤어 컬러 &amp; 펌·컷 가이드</h4>' +
+                    '<p>' + escapeHtml(guide.hair) + "</p>" +
+                "</section>" +
+
+                '<section class="sb-section"><h4>05. 아이웨어(안경·선글라스) 프레임 &amp; 렌즈 가이드</h4>' +
+                    '<p>' + escapeHtml(guide.eyewear) + "</p>" +
+                "</section>" +
+
+                '<section class="sb-section"><h4>06. 메이크업 쉐이드 카드</h4>' +
+                    '<dl class="sb-makeup-grid">' +
+                        '<div><dt>BASE</dt><dd>' + escapeHtml(guide.makeup.base) + "</dd></div>" +
+                        '<div><dt>LIP</dt><dd>' + escapeHtml(guide.makeup.lip) + "</dd></div>" +
+                        '<div><dt>EYE</dt><dd>' + escapeHtml(guide.makeup.eye) + "</dd></div>" +
+                        '<div><dt>CHEEK</dt><dd>' + escapeHtml(guide.makeup.cheek) + "</dd></div>" +
+                    "</dl>" +
+                "</section>" +
+
+                '<section class="sb-section"><h4>07. 주얼리 메탈 &amp; 패브릭 텍스처 매칭</h4>' +
+                    '<p>' + escapeHtml(guide.jewelry) + "</p>" +
+                "</section>" +
+
+                '<section class="sb-section"><h4>08. 상황별 TPO 코디 포뮬러</h4>' +
+                    '<ul class="sb-list">' + tpoHtml + "</ul>" +
+                "</section>" +
+
+                '<section class="sb-section"><h4>09. 60-30-10 컬러 배색 공식</h4>' +
+                    '<p>' + escapeHtml(guide.ratio) + "</p>" +
+                "</section>" +
+
+                '<section class="sb-section"><h4>10. 올리브영·무신사 쇼핑 체크리스트</h4>' +
+                    '<ul class="sb-checklist">' + checklistHtml + "</ul>" +
+                "</section>" +
+            "</article>"
+        );
+    }
+
+    function renderStyleBookModalHtml(r, seasonMeta, state) {
+        const data = r || {};
+        const meta = resolveSeasonMeta(data, seasonMeta);
+        const st = state || {};
+        const unlocked = Boolean(st.unlocked);
+        const couponVal = String(st.couponCode || "");
+        const errorMsg = String(st.error || "");
+        const bestTop3 = extractBestSwatches(data, meta).slice(0, 3);
+        const seasonTitle = String(data.season_detail || meta.ko);
+        const summaryLine = String(data.one_line_conclusion || "").trim() || meta.vibe;
+
+        const bodyHtml = unlocked
+            ? '<div class="stylebook-unlocked-bar">' +
+                  '<span class="stylebook-unlocked-badge">UNLOCKED · 10개 전체 섹션 열람 가능</span>' +
+                  '<button type="button" class="btn-primary stylebook-print-btn" data-stylebook-print-btn>1-클릭 PDF 인쇄 / 저장</button>' +
+              "</div>" +
+              renderStyleBookPrintableHtml(data, meta, st.unlockInfo)
+            : '<div class="stylebook-paywall-body">' +
+                  '<div class="stylebook-preview-box">' +
+                      '<div class="stylebook-preview-label">무료 미리보기 · ' + escapeHtml(seasonTitle) + "</div>" +
+                      '<p class="stylebook-preview-summary">' + escapeHtml(summaryLine) + "</p>" +
+                      '<div class="stylebook-preview-swatches">' +
+                          bestTop3.map(function (sw) {
+                              return (
+                                  '<div class="stylebook-preview-swatch">' +
+                                      '<span class="stylebook-preview-chip" style="background:' + escapeHtml(sw.hex) + ';"></span>' +
+                                      '<div class="stylebook-preview-swatch-meta">' +
+                                          '<strong>' + escapeHtml(sw.color) + "</strong>" +
+                                          '<span>' + escapeHtml(sw.hex) + "</span>" +
+                                      "</div>" +
+                                  "</div>"
+                              );
+                          }).join("") +
+                      "</div>" +
+                  "</div>" +
+
+                  '<div class="stylebook-checkout-panel">' +
+                      '<div class="stylebook-checkout-row">' +
+                          '<span>프리미엄 10-섹션 스타일 북 PDF</span>' +
+                          '<strong>₩' + STYLEBOOK_PRICE_KRW.toLocaleString("ko-KR") + "</strong>" +
+                      "</div>" +
+                      '<div class="stylebook-demo-bar">' +
+                          '<label class="stylebook-demo-toggle">' +
+                              '<input type="checkbox" data-stylebook-demo-toggle' + (couponVal === STYLEBOOK_DEMO_COUPON ? " checked" : "") + '>' +
+                              '<span>체험용 데모 쿠폰 <strong>' + escapeHtml(STYLEBOOK_DEMO_COUPON) + "</strong> 자동 적용 (₩0 무료 체험)</span>" +
+                          "</label>" +
+                      "</div>" +
+                      '<div class="stylebook-coupon-row">' +
+                          '<input type="text" class="stylebook-coupon-input" data-stylebook-coupon-input placeholder="쿠폰 코드 입력 (예: ' + escapeHtml(STYLEBOOK_DEMO_COUPON) + ')" value="' + escapeHtml(couponVal) + '">' +
+                          '<button type="button" class="btn-primary stylebook-unlock-btn" data-stylebook-unlock-btn>' +
+                              "잠금 해제하기" +
+                          "</button>" +
+                      "</div>" +
+                      (errorMsg ? '<p class="stylebook-error-msg" data-stylebook-error>' + escapeHtml(errorMsg) + "</p>" : '<p class="stylebook-error-msg hidden" data-stylebook-error></p>') +
+                      '<p class="stylebook-payment-note">Toss Payments / PortOne ₩2,900 결제 연동 지원 · 테스트 시 위 데모 쿠폰 토글을 켜고 즉시 PDF를 확인할 수 있습니다.</p>' +
+                  "</div>" +
+              "</div>";
+
+        return (
+            '<div class="stylebook-modal-backdrop" data-stylebook-modal role="dialog" aria-modal="true" aria-label="프리미엄 스타일 북 PDF">' +
+                '<div class="stylebook-modal-dialog">' +
+                    '<div class="stylebook-modal-head">' +
+                        '<div>' +
+                            '<span class="editorial-eyebrow">BEAUTY AI · PREMIUM STYLE BOOK</span>' +
+                            '<h3>프리미엄 스타일 북 PDF (₩2,900)</h3>' +
+                        "</div>" +
+                        '<button type="button" class="stylebook-modal-close" data-stylebook-close aria-label="닫기">&times;</button>' +
+                    "</div>" +
+                    '<div class="stylebook-modal-content">' + bodyHtml + "</div>" +
+                "</div>" +
+            "</div>"
+        );
+    }
+
+    function initPremiumStyleBook(container, r, seasonMeta) {
+        if (!container || typeof document === "undefined") return;
+        const openBtn = container.querySelector("[data-stylebook-open]");
+        if (!openBtn) return;
+
+        let modalState = {
+            unlocked: false,
+            couponCode: "",
+            error: "",
+            unlockInfo: null,
+        };
+
+        function closeExistingModal() {
+            const existing = document.querySelector("[data-stylebook-modal]");
+            if (existing && existing.parentNode) {
+                existing.parentNode.removeChild(existing);
+            }
+            if (document.body && document.body.classList) {
+                document.body.classList.remove("stylebook-printing-open");
+            }
+        }
+
+        function mountModal() {
+            closeExistingModal();
+            const wrap = document.createElement("div");
+            wrap.innerHTML = renderStyleBookModalHtml(r, seasonMeta, modalState);
+            const backdrop = wrap.firstElementChild;
+            if (!backdrop || !document.body) return;
+            document.body.appendChild(backdrop);
+            if (modalState.unlocked && document.body.classList) {
+                document.body.classList.add("stylebook-printing-open");
+            }
+
+            const closeBtn = backdrop.querySelector("[data-stylebook-close]");
+            if (closeBtn) closeBtn.addEventListener("click", closeExistingModal);
+            backdrop.addEventListener("click", function (e) {
+                if (e.target === backdrop) closeExistingModal();
+            });
+
+            const demoToggle = backdrop.querySelector("[data-stylebook-demo-toggle]");
+            const couponInput = backdrop.querySelector("[data-stylebook-coupon-input]");
+            const unlockBtn = backdrop.querySelector("[data-stylebook-unlock-btn]");
+            const printBtn = backdrop.querySelector("[data-stylebook-print-btn]");
+
+            if (demoToggle && couponInput) {
+                demoToggle.addEventListener("change", function () {
+                    couponInput.value = demoToggle.checked ? STYLEBOOK_DEMO_COUPON : "";
+                    modalState.couponCode = couponInput.value;
+                    modalState.error = "";
+                });
+            }
+
+            if (unlockBtn) {
+                unlockBtn.addEventListener("click", function () {
+                    const code = couponInput ? String(couponInput.value || "").trim().toUpperCase() : "";
+                    modalState.couponCode = code;
+                    if (!code) {
+                        modalState.error = "데모 쿠폰(BEAUTY2026) 토글을 선택하거나 쿠폰 코드를 입력해주세요.";
+                        mountModal();
+                        return;
+                    }
+                    unlockBtn.disabled = true;
+                    unlockBtn.textContent = "잠금 해제 중...";
+
+                    const payload = {
+                        season_type: (r && r.season_type) || "spring_warm",
+                        coupon_code: code,
+                        analysis_id: (r && (r.share_id || r.id)) || null,
+                    };
+
+                    const finishUnlock = function (resData) {
+                        modalState.unlocked = true;
+                        modalState.error = "";
+                        modalState.unlockInfo = resData;
+                        mountModal();
+                    };
+
+                    if (typeof fetch === "function") {
+                        fetch("/api/billing/stylebook/unlock", {
+                            method: "POST",
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify(payload),
+                        })
+                            .then(function (resp) {
+                                return resp.json().then(function (json) {
+                                    if (!resp.ok) {
+                                        throw new Error(json.detail || "잠금 해제에 실패했습니다.");
+                                    }
+                                    return json;
+                                });
+                            })
+                            .then(finishUnlock)
+                            .catch(function (err) {
+                                modalState.error = (err && err.message) || "잠금 해제 중 오류가 발생했습니다.";
+                                mountModal();
+                            });
+                    } else if (code === STYLEBOOK_DEMO_COUPON) {
+                        finishUnlock({ unlocked: true, coupon_code: STYLEBOOK_DEMO_COUPON });
+                    } else {
+                        modalState.error = "유효하지 않은 쿠폰 코드입니다.";
+                        mountModal();
+                    }
+                });
+            }
+
+            if (printBtn) {
+                printBtn.addEventListener("click", function () {
+                    if (typeof window !== "undefined" && typeof window.print === "function") {
+                        window.print();
+                    }
+                });
+            }
+        }
+
+        openBtn.addEventListener("click", mountModal);
+    }
+
     // ─── Export Public Namespace ───
     const BeautyPremium = {
         // Constants
@@ -2010,6 +2527,9 @@
         STORY_TEMPLATES: STORY_TEMPLATES,
         SEASON_META: SEASON_META,
         WISHLIST_STORAGE_KEY: WISHLIST_STORAGE_KEY,
+        STYLEBOOK_SECTIONS: STYLEBOOK_SECTIONS,
+        STYLEBOOK_PRICE_KRW: STYLEBOOK_PRICE_KRW,
+        STYLEBOOK_DEMO_COUPON: STYLEBOOK_DEMO_COUPON,
 
         // Security & Utility Helpers
         escapeHtml: escapeHtml,
@@ -2046,6 +2566,12 @@
         initStoryTemplatePicker: initStoryTemplatePicker,
         renderStoryCanvas: renderStoryCanvas,
         downloadStoryTemplate: downloadStoryTemplate,
+
+        // 7. Premium 10-Section Style Book PDF (₩2,900)
+        renderPremiumStyleBookCard: renderPremiumStyleBookCard,
+        renderStyleBookModalHtml: renderStyleBookModalHtml,
+        renderStyleBookPrintableHtml: renderStyleBookPrintableHtml,
+        initPremiumStyleBook: initPremiumStyleBook,
     };
 
     if (typeof global.window !== "undefined") {

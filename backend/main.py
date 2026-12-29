@@ -42,9 +42,16 @@ from analyzer.gemini_client import (  # noqa: E402
 from analyzer.schemas import VALID_SEASONS  # noqa: E402
 from utils.affiliate import (  # noqa: E402
     COUPANG_PARTNER_BASE_URL,
+    SUPPORTED_AFFILIATE_STORES,
+    AffiliateClickStore,
     build_affiliate_url,
+    build_store_affiliate_url,
     enrich_product_catalog,
     summarize_click_ctr,
+)
+from utils.billing import (  # noqa: E402
+    get_pricing_catalog,
+    verify_stylebook_unlock,
 )
 from utils.ctr_reranker import (  # noqa: E402
     ClickCountCache,
@@ -100,6 +107,7 @@ PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 
 _limiter = RateLimiter()
 _click_count_cache = ClickCountCache(ttl_seconds=300.0)
+_affiliate_click_store = AffiliateClickStore(max_events=5000)
 
 
 async def _get_cached_season_click_counts(season_type: str) -> dict[str, int]:
@@ -518,7 +526,7 @@ async def get_products(season_type: str, gender: str = ""):
 @app.get("/api/affiliate/link")
 async def get_affiliate_link(
     url: str,
-    source: str = "beauty_ai",
+    source: str | None = None,
     medium: str = "recommendation",
     campaign: str = "personal_color",
     content: str | None = None,
@@ -538,6 +546,184 @@ async def get_affiliate_link(
         "url": affiliate_url,
         "partner_enabled": affiliate_url.startswith(COUPANG_PARTNER_BASE_URL + "?"),
     }
+
+
+@app.get("/api/affiliate/store-link")
+async def get_store_affiliate_link(
+    store: str,
+    q: str,
+    season_type: str = "",
+    product_id: str = "",
+) -> dict[str, Any]:
+    """올리브영/무신사/쿠팡 파트너스 제휴 링크 생성 (환경변수 미설정 시 직링크 폴백)."""
+    clean_season = (season_type or "").strip()
+    if clean_season and clean_season not in VALID_SEASONS:
+        raise HTTPException(status_code=400, detail=f"잘못된 시즌 타입: {season_type}")
+    try:
+        return build_store_affiliate_url(
+            store=store,
+            query_or_url=q,
+            season_type=clean_season,
+            product_id=product_id,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/api/affiliate/click")
+async def api_affiliate_click(
+    request: Request,
+    background_tasks: BackgroundTasks,
+    data: dict[str, Any],
+) -> dict[str, Any]:
+    """아웃바운드 제휴 클릭 텔레메트리 기록 및 CTR 스토어 갱신."""
+    _check_rate_limit(request, "affiliate-click", max_requests=60, window_seconds=60)
+
+    store = str(data.get("store") or "").strip().lower()
+    if store not in SUPPORTED_AFFILIATE_STORES:
+        raise HTTPException(
+            status_code=400,
+            detail=f"지원하지 않는 제휴 스토어입니다: {store or '(empty)'}",
+        )
+
+    product_id = str(data.get("product_id") or "").strip()
+    if not product_id or len(product_id) > 120:
+        raise HTTPException(
+            status_code=400,
+            detail="유효한 product_id(1~120자)가 필요합니다.",
+        )
+
+    season_type = str(data.get("season_type") or "").strip()
+    if season_type and season_type not in VALID_SEASONS:
+        raise HTTPException(status_code=400, detail=f"잘못된 시즌 타입: {season_type}")
+
+    raw_analysis_id = data.get("analysis_id")
+    analysis_id: str | None = None
+    if raw_analysis_id:
+        candidate = str(raw_analysis_id).strip()
+        if not _is_valid_uuid(candidate):
+            raise HTTPException(status_code=400, detail="올바르지 않은 analysis_id 형식입니다.")
+        analysis_id = candidate
+
+    target_url = str(data.get("target_url") or "").strip()
+    if target_url:
+        try:
+            target_url = build_affiliate_url(
+                target_url,
+                campaign=season_type or "personal_color",
+                content=product_id,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    brand = str(data.get("brand") or "").strip()[:80]
+    name = str(data.get("name") or "").strip()[:120]
+    category = str(data.get("category") or "").strip()[:40]
+    clean_gender = _validate_gender(str(data.get("gender") or ""))
+
+    recorded = _affiliate_click_store.record(
+        store=store,
+        product_id=product_id,
+        season_type=season_type,
+        analysis_id=analysis_id,
+        target_url=target_url,
+        brand=brand,
+        name=name,
+        category=category,
+    )
+
+    logger.info(
+        "affiliate_click_tracked",
+        extra={
+            "event_id": recorded["event_id"],
+            "store": store,
+            "product_id": product_id,
+            "season_type": season_type,
+            "brand": brand,
+            "category": category,
+            "analysis_id": analysis_id,
+        },
+    )
+
+    if brand or name:
+        background_tasks.add_task(
+            track_product_click,
+            season_type=season_type,
+            gender=clean_gender,
+            brand=brand or store,
+            name=name or product_id,
+            category=category or store,
+            analysis_id=analysis_id,
+        )
+
+    return {
+        "ok": True,
+        "event_id": recorded["event_id"],
+        "store": store,
+        "product_id": product_id,
+        "store_clicks": recorded["store_clicks"],
+        "product_clicks": recorded["product_clicks"],
+        "total_clicks": recorded["total_clicks"],
+    }
+
+
+@app.get("/api/billing/pricing")
+async def api_billing_pricing() -> dict[str, Any]:
+    """투명한 KRW 요금제(프리미엄 스타일 북 PDF & B2B 위젯 SaaS) 조회."""
+    return get_pricing_catalog()
+
+
+@app.post("/api/billing/stylebook/unlock")
+async def api_stylebook_unlock(
+    request: Request,
+    data: dict[str, Any],
+) -> dict[str, Any]:
+    """₩2,900 프리미엄 스타일 북 PDF 잠금 해제 (Toss/PortOne 검증 스텁 + BEAUTY2026 데모 쿠폰)."""
+    _check_rate_limit(request, "stylebook-unlock", max_requests=20, window_seconds=60)
+
+    season_type = str(data.get("season_type") or "").strip()
+    if season_type not in VALID_SEASONS:
+        raise HTTPException(status_code=400, detail=f"잘못된 시즌 타입: {season_type}")
+
+    raw_analysis_id = data.get("analysis_id")
+    analysis_id: str | None = None
+    if raw_analysis_id:
+        candidate = str(raw_analysis_id).strip()
+        if not _is_valid_uuid(candidate):
+            raise HTTPException(status_code=400, detail="올바르지 않은 analysis_id 형식입니다.")
+        analysis_id = candidate
+
+    raw_amount = data.get("amount_krw")
+    amount_krw: int | None = None
+    if raw_amount is not None and raw_amount != "":
+        try:
+            amount_krw = int(raw_amount)
+        except (TypeError, ValueError) as exc:
+            raise HTTPException(status_code=400, detail="amount_krw는 정수여야 합니다.") from exc
+
+    try:
+        result = verify_stylebook_unlock(
+            season_type=season_type,
+            coupon_code=str(data.get("coupon_code") or ""),
+            provider=str(data.get("provider") or ""),
+            order_id=str(data.get("order_id") or ""),
+            payment_key=str(data.get("payment_key") or ""),
+            amount_krw=amount_krw,
+            analysis_id=analysis_id,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    logger.info(
+        "stylebook_unlocked",
+        extra={
+            "method": result["method"],
+            "season_type": season_type,
+            "amount_paid_krw": result["amount_paid_krw"],
+            "analysis_id": analysis_id,
+        },
+    )
+    return result
 
 
 @app.get("/api/quiz")
@@ -690,6 +876,15 @@ def _verify_admin_key(admin_key: str | None) -> None:
     expected_bytes = secret.encode("utf-8")
     if not hmac.compare_digest(provided_bytes, expected_bytes):
         raise HTTPException(status_code=403, detail="관리자 인증에 실패했습니다.")
+
+
+@app.get("/b2b")
+async def b2b_page():
+    """B2B 위젯 SaaS 셀프서브 온보딩 페이지."""
+    b2b_html = FRONTEND / "b2b.html"
+    if not b2b_html.exists():
+        raise HTTPException(status_code=404, detail="B2B onboarding page not found.")
+    return FileResponse(str(b2b_html))
 
 
 @app.get("/admin")
