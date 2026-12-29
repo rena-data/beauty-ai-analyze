@@ -775,6 +775,12 @@ function renderResults() {
                     switchToTab("diagnosis");
                     const drapeEl = document.querySelector(".live-draping");
                     if (drapeEl) drapeEl.scrollIntoView({ behavior: "smooth", block: "start" });
+                } else if (action === "fitting") {
+                    switchToTab("match_share");
+                    setTimeout(() => {
+                        const fitEl = document.querySelector("#virtual-fitting-section");
+                        if (fitEl) fitEl.scrollIntoView({ behavior: "smooth", block: "start" });
+                    }, 60);
                 } else if (action === "story") {
                     switchToTab("match_share");
                     setTimeout(() => {
@@ -1122,7 +1128,14 @@ function renderTab(tab) {
             case "beauty": renderProducts(el, r, "beauty"); break;
             case "fashion": renderProducts(el, r, "fashion"); break;
             case "detail": el.innerHTML = renderDetail(r); break;
-            case "fashion-match": el.innerHTML = renderFashionMatch(r); initFashionMatchUpload(); break;
+            case "fashion-match": {
+                const VF = window.BeautyVirtualFitting;
+                const prof = _getVirtualFittingProfile();
+                el.innerHTML = `${VF ? VF.renderVirtualFittingSection(r, s, prof) : ""}${renderFashionMatch(r)}`;
+                if (VF) VF.initVirtualFitting(el, r, { profile: prof });
+                initFashionMatchUpload();
+                break;
+            }
             default: el.innerHTML = renderDraping(r); break;
         }
         return;
@@ -1155,12 +1168,19 @@ function renderTab(tab) {
         }
         case "match_share": {
             const BW = window.BeautyWardrobe;
+            const VF = window.BeautyVirtualFitting;
+            const prof = _getVirtualFittingProfile();
             el.innerHTML = `
-                ${BP.renderStoryTemplatePicker(r, uploadedImageDataUrl, s)}
-                ${typeof BP.renderPremiumStyleBookCard === "function" ? `<div style="margin-top:1.25rem;">${BP.renderPremiumStyleBookCard(r, s)}</div>` : ""}
+                ${VF ? `<div id="virtual-fitting-slot">${VF.renderVirtualFittingSection(r, s, prof)}</div>` : ""}
                 <div style="margin-top:1.25rem;">${renderFashionMatch(r)}</div>
+                <div style="margin-top:1.25rem;">${BP.renderStoryTemplatePicker(r, uploadedImageDataUrl, s)}</div>
+                ${typeof BP.renderPremiumStyleBookCard === "function" ? `<div style="margin-top:1.25rem;">${BP.renderPremiumStyleBookCard(r, s)}</div>` : ""}
                 ${BW ? `<div id="wardrobe-slot" style="margin-top:1.25rem;">${BW.renderWardrobePanel(r, s)}</div>` : ""}
             `;
+            if (VF) {
+                const vfSlot = el.querySelector("#virtual-fitting-slot") || el;
+                VF.initVirtualFitting(vfSlot, r, { profile: prof });
+            }
             BP.initStoryTemplatePicker(el, r, uploadedImageDataUrl, s);
             if (typeof BP.initPremiumStyleBook === "function") {
                 BP.initPremiumStyleBook(el, r, s);
@@ -1179,6 +1199,25 @@ function renderTab(tab) {
             break;
         }
     }
+}
+
+function _getVirtualFittingProfile() {
+    const gender = ($("#prof-gender") || {}).value || "";
+    const body = ($("#prof-body") || {}).value || "";
+    const rawH = ($("#prof-height") || {}).value || "";
+    const rawW = ($("#prof-weight") || {}).value || "";
+    const parseRangeMid = (val) => {
+        const nums = String(val).match(/\d+/g);
+        if (!nums || nums.length === 0) return null;
+        if (nums.length >= 2) return Math.round((Number(nums[0]) + Number(nums[1])) / 2);
+        return Number(nums[0]);
+    };
+    return {
+        gender,
+        body,
+        heightCm: parseRangeMid(rawH),
+        weightKg: parseRangeMid(rawW),
+    };
 }
 
 let pendingShopCategory = "";

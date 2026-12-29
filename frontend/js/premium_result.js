@@ -282,7 +282,7 @@
             number: "04",
             title: "옷 매칭 & 스토리 공유",
             label: "04. 옷 매칭 & 스토리 공유",
-            subtitle: "AI 옷 매칭 · 9:16 인스타 스토리",
+            subtitle: "3D 마네킹 피팅 · AI 옷 매칭 · 9:16 스토리",
         },
     ];
 
@@ -564,6 +564,7 @@
                         "</div>" +
                         '<div class="editorial-hero-actions">' +
                             '<button type="button" class="editorial-action-btn is-primary" data-editorial-action="story">9:16 스토리 카드 저장</button>' +
+                            '<button type="button" class="editorial-action-btn" data-editorial-action="fitting">3D 마네킹 가상 피팅</button>' +
                             '<button type="button" class="editorial-action-btn" data-editorial-action="draping">실시간 드레이핑</button>' +
                             '<button type="button" class="editorial-action-btn" data-editorial-action="share">결과 공유</button>' +
                         "</div>" +
