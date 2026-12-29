@@ -1,0 +1,687 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>B2B 퍼스널컬러 위젯 SaaS | Beauty AI Analyze for Commerce</title>
+    <meta name="description" content="Cafe24, Shopify, 자체 뷰티·패션 쇼핑몰에 1줄 스크립트로 삽입하는 퍼스널컬러 매칭 위젯 SaaS. Starter ₩49,000/월, Pro ₩99,000/월.">
+    <link rel="preconnect" href="https://cdn.jsdelivr.net">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="/static/css/style.css">
+    <style>
+        .b2b-nav {
+            background: var(--white);
+            border-bottom: 1px solid var(--border);
+            position: sticky;
+            top: 0;
+            z-index: 50;
+        }
+        .b2b-nav-inner {
+            max-width: 1040px;
+            margin: 0 auto;
+            padding: 0.9rem 1.5rem;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 1rem;
+        }
+        .b2b-brand {
+            font-family: var(--font-serif);
+            font-size: 1.08rem;
+            font-weight: 600;
+            color: var(--text);
+            text-decoration: none;
+        }
+        .b2b-brand span {
+            color: var(--primary);
+            font-family: var(--font-sans);
+            font-size: 0.72rem;
+            font-weight: 700;
+            letter-spacing: 0.08em;
+            margin-left: 0.45rem;
+            padding: 0.18rem 0.5rem;
+            border: 1px solid var(--border-strong);
+            border-radius: 999px;
+            vertical-align: middle;
+        }
+        .b2b-nav-links {
+            display: flex;
+            align-items: center;
+            gap: 1.25rem;
+            font-size: 0.86rem;
+        }
+        .b2b-nav-links a {
+            color: var(--text-sub);
+            text-decoration: none;
+            font-weight: 500;
+        }
+        .b2b-nav-links a:hover { color: var(--primary); }
+        .b2b-container { max-width: 1040px; margin: 0 auto; padding: 0 1.5rem; }
+        .b2b-hero {
+            padding: 4rem 0 3rem;
+            text-align: center;
+            border-bottom: 1px solid var(--border);
+        }
+        .b2b-hero h1 {
+            font-family: var(--font-serif);
+            font-size: 2.3rem;
+            font-weight: 500;
+            line-height: 1.38;
+            letter-spacing: -0.02em;
+            margin-bottom: 0.9rem;
+        }
+        .b2b-hero-sub {
+            color: var(--text-sub);
+            max-width: 620px;
+            margin: 0 auto 1.6rem;
+            font-size: 0.98rem;
+        }
+        .b2b-hero-kpis {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 1rem;
+            max-width: 720px;
+            margin: 1.75rem auto 0;
+        }
+        .b2b-kpi {
+            background: var(--white);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-sm);
+            padding: 1rem;
+        }
+        .b2b-kpi strong {
+            display: block;
+            font-family: var(--font-serif);
+            font-size: 1.35rem;
+            color: var(--primary);
+        }
+        .b2b-kpi span {
+            font-size: 0.78rem;
+            color: var(--text-sub);
+        }
+        .b2b-studio-grid {
+            display: grid;
+            grid-template-columns: 1fr 1.15fr;
+            gap: 1.75rem;
+            align-items: start;
+        }
+        .b2b-field {
+            margin-bottom: 1rem;
+        }
+        .b2b-field label {
+            display: block;
+            font-size: 0.8rem;
+            font-weight: 600;
+            color: var(--text-sub);
+            margin-bottom: 0.35rem;
+        }
+        .b2b-field input[type="text"],
+        .b2b-field select {
+            width: 100%;
+            padding: 0.65rem 0.85rem;
+            border: 1px solid var(--border-strong);
+            border-radius: 8px;
+            font-size: 0.9rem;
+            font-family: inherit;
+            background: var(--white);
+            color: var(--text);
+        }
+        .b2b-color-row {
+            display: flex;
+            align-items: center;
+            gap: 0.6rem;
+            flex-wrap: wrap;
+        }
+        .b2b-color-row input[type="color"] {
+            width: 42px;
+            height: 36px;
+            border: 1px solid var(--border-strong);
+            border-radius: 8px;
+            background: var(--white);
+            cursor: pointer;
+            padding: 2px;
+        }
+        .b2b-preset-dot {
+            width: 24px;
+            height: 24px;
+            border-radius: 50%;
+            border: 1px solid rgba(28, 25, 23, 0.16);
+            cursor: pointer;
+        }
+        .b2b-mock-pdp {
+            background: var(--bg);
+            border: 1px solid var(--border-strong);
+            border-radius: 12px;
+            padding: 1.5rem;
+        }
+        .b2b-mock-pdp-top {
+            display: flex;
+            gap: 1.1rem;
+            align-items: center;
+            margin-bottom: 1.15rem;
+        }
+        .b2b-mock-thumb {
+            width: 84px;
+            height: 84px;
+            border-radius: 10px;
+            background: linear-gradient(135deg, #F5E6E1, #E8C5BE);
+            border: 1px solid var(--border);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-family: var(--font-serif);
+            font-size: 1.4rem;
+            color: var(--primary);
+            flex-shrink: 0;
+        }
+        .b2b-mock-brand {
+            font-size: 0.72rem;
+            font-weight: 700;
+            letter-spacing: 0.08em;
+            color: var(--gold);
+            text-transform: uppercase;
+        }
+        .b2b-mock-title {
+            font-family: var(--font-serif);
+            font-size: 1.15rem;
+            color: var(--text);
+            margin: 0.2rem 0;
+        }
+        .b2b-mock-price {
+            font-size: 0.92rem;
+            font-weight: 700;
+            color: var(--text-sub);
+        }
+        .b2b-widget-stage {
+            background: var(--white);
+            border: 1px dashed var(--border-strong);
+            border-radius: 10px;
+            padding: 1rem;
+            margin-bottom: 1rem;
+        }
+        .b2b-widget-stage-label {
+            font-size: 0.72rem;
+            color: var(--text-muted);
+            margin-bottom: 0.55rem;
+        }
+        .b2b-snippet-box {
+            background: #1C1917;
+            color: #F5F1EC;
+            border-radius: 10px;
+            padding: 1.1rem 1.2rem;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, monospace;
+            font-size: 0.8rem;
+            line-height: 1.6;
+            overflow-x: auto;
+            white-space: pre-wrap;
+            word-break: break-all;
+        }
+        .b2b-snippet-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 0.65rem;
+            gap: 0.75rem;
+            flex-wrap: wrap;
+        }
+        .b2b-copy-btn {
+            width: auto !important;
+            padding: 0.5rem 1.1rem !important;
+            font-size: 0.82rem !important;
+        }
+        .b2b-pricing-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 1.5rem;
+            margin-top: 1.25rem;
+        }
+        .b2b-plan-card {
+            background: var(--white);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 1.75rem;
+            position: relative;
+        }
+        .b2b-plan-card.is-pro {
+            border-color: var(--primary);
+            box-shadow: 0 10px 28px rgba(157, 78, 108, 0.08);
+        }
+        .b2b-plan-badge {
+            display: inline-block;
+            font-size: 0.7rem;
+            font-weight: 700;
+            letter-spacing: 0.08em;
+            padding: 0.22rem 0.6rem;
+            border-radius: 999px;
+            background: var(--surface-tint);
+            color: var(--primary);
+            margin-bottom: 0.7rem;
+        }
+        .b2b-plan-name {
+            font-family: var(--font-serif);
+            font-size: 1.4rem;
+            margin-bottom: 0.35rem;
+        }
+        .b2b-plan-price {
+            font-size: 1.9rem;
+            font-weight: 800;
+            color: var(--text);
+            margin-bottom: 0.25rem;
+        }
+        .b2b-plan-price span {
+            font-size: 0.85rem;
+            font-weight: 500;
+            color: var(--text-sub);
+        }
+        .b2b-plan-quota {
+            font-size: 0.84rem;
+            color: var(--gold);
+            font-weight: 600;
+            margin-bottom: 1rem;
+        }
+        .b2b-plan-features {
+            list-style: none;
+            display: flex;
+            flex-direction: column;
+            gap: 0.5rem;
+            font-size: 0.86rem;
+            color: var(--text-sub);
+            margin-bottom: 1.4rem;
+        }
+        .b2b-plan-features li::before {
+            content: "✓ ";
+            color: var(--primary);
+            font-weight: 700;
+        }
+        .b2b-status-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.4rem;
+            font-size: 0.74rem;
+            color: var(--green);
+            background: #F0F6F2;
+            border: 1px solid #C6DEC9;
+            padding: 0.22rem 0.65rem;
+            border-radius: 999px;
+            font-weight: 600;
+        }
+        @media (max-width: 768px) {
+            .b2b-hero h1 { font-size: 1.7rem; }
+            .b2b-hero-kpis,
+            .b2b-studio-grid,
+            .b2b-pricing-grid {
+                grid-template-columns: 1fr;
+            }
+            .b2b-nav-links { gap: 0.75rem; font-size: 0.8rem; }
+        }
+    </style>
+</head>
+<body>
+    <nav class="b2b-nav" aria-label="B2B 네비게이션">
+        <div class="b2b-nav-inner">
+            <a class="b2b-brand" href="/b2b">Beauty AI Analyze <span>B2B SAAS</span></a>
+            <div class="b2b-nav-links">
+                <a href="#preview">라이브 미리보기</a>
+                <a href="#embed">설치 코드</a>
+                <a href="#pricing">요금제</a>
+                <a href="/">무료 진단 체험 ↗</a>
+            </div>
+        </div>
+    </nav>
+
+    <header class="b2b-hero">
+        <div class="b2b-container">
+            <span class="badge">B2B WIDGET SAAS · CAFE24 / SHOPIFY / 자체몰</span>
+            <h1>상품 상세페이지에 1줄로 붙이는<br>AI 퍼스널컬러 매칭 위젯</h1>
+            <p class="b2b-hero-sub">
+                "이 립스틱, 이 니트가 내 톤에 어울릴까?" 구매 직전 망설임을 3초 만에 해소해
+                뷰티·패션 커머스 전환율을 높이고 색상 오배송 반품률을 낮추세요.
+            </p>
+            <div class="b2b-status-pill" id="widget-api-status">● /api/widget/config 라이브 연동 준비</div>
+            <div class="b2b-hero-kpis">
+                <div class="b2b-kpi">
+                    <strong>1 Line</strong>
+                    <span>Zero-Dependency &lt;script&gt; 설치</span>
+                </div>
+                <div class="b2b-kpi">
+                    <strong>4 Seasons</strong>
+                    <span>봄·여름·가을·겨울 실시간 매칭</span>
+                </div>
+                <div class="b2b-kpi">
+                    <strong>₩49,000~</strong>
+                    <span>투명한 월 구독 셀프서브 요금제</span>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <main class="b2b-container">
+        <!-- Live Interactive Preview & Partner Brand Customizer -->
+        <section id="preview" class="card">
+            <span class="editorial-eyebrow">LIVE INTERACTIVE STUDIO</span>
+            <h2 class="section-title" style="font-family:var(--font-serif);font-size:1.45rem;margin-top:0.25rem;">
+                파트너 브랜드 커스터마이저 &amp; 라이브 위젯 미리보기
+            </h2>
+            <p class="section-sub" style="margin-bottom:1.5rem;">
+                브랜드명, 상품명, 추천 시즌, 포인트 컬러를 바꾸면 우측 위젯과 하단 임베드 코드가 실시간으로 반영됩니다.
+                위젯 버튼을 직접 클릭해 고객 경험을 체험해보세요.
+            </p>
+
+            <div class="b2b-studio-grid">
+                <div>
+                    <div class="b2b-field">
+                        <label for="b2b-brand-input">파트너 브랜드명</label>
+                        <input type="text" id="b2b-brand-input" value="ATELIER RENA" maxlength="40">
+                    </div>
+                    <div class="b2b-field">
+                        <label for="b2b-product-input">상품명</label>
+                        <input type="text" id="b2b-product-input" value="벨벳 코랄 글로우 립 틴트" maxlength="60">
+                    </div>
+                    <div class="b2b-field">
+                        <label for="b2b-season-select">상품 추천 퍼스널컬러 시즌</label>
+                        <select id="b2b-season-select">
+                            <option value="spring_warm" selected>봄 웜톤 (spring_warm)</option>
+                            <option value="summer_cool">여름 쿨톤 (summer_cool)</option>
+                            <option value="autumn_warm">가을 웜톤 (autumn_warm)</option>
+                            <option value="winter_cool">겨울 쿨톤 (winter_cool)</option>
+                        </select>
+                    </div>
+                    <div class="b2b-field">
+                        <label for="b2b-cta-input">위젯 버튼 문구 (CTA)</label>
+                        <input type="text" id="b2b-cta-input" value="이 상품 나랑 어울릴까?" maxlength="40">
+                    </div>
+                    <div class="b2b-field">
+                        <label for="b2b-accent-input">브랜드 포인트 컬러</label>
+                        <div class="b2b-color-row">
+                            <input type="color" id="b2b-accent-input" value="#9D4E6C">
+                            <button type="button" class="b2b-preset-dot" data-accent-preset="#9D4E6C" style="background:#9D4E6C;" title="Editorial Plum"></button>
+                            <button type="button" class="b2b-preset-dot" data-accent-preset="#E8836B" style="background:#E8836B;" title="Spring Coral"></button>
+                            <button type="button" class="b2b-preset-dot" data-accent-preset="#B2743B" style="background:#B2743B;" title="Autumn Camel"></button>
+                            <button type="button" class="b2b-preset-dot" data-accent-preset="#1C1917" style="background:#1C1917;" title="Chic Noir"></button>
+                            <span id="b2b-accent-hex" style="font-size:0.8rem;color:var(--text-sub);font-family:monospace;">#9D4E6C</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div>
+                    <div class="b2b-mock-pdp">
+                        <div class="b2b-mock-pdp-top">
+                            <div class="b2b-mock-thumb" id="mock-thumb-glyph">A</div>
+                            <div>
+                                <div class="b2b-mock-brand" id="mock-pdp-brand">ATELIER RENA</div>
+                                <div class="b2b-mock-title" id="mock-pdp-title">벨벳 코랄 글로우 립 틴트</div>
+                                <div class="b2b-mock-price">₩24,000 · 무료배송</div>
+                            </div>
+                        </div>
+                        <div class="b2b-widget-stage">
+                            <div class="b2b-widget-stage-label">LIVE EMBEDDED WIDGET (클릭해 모달 테스트)</div>
+                            <div id="b2b-live-widget-mount"></div>
+                        </div>
+                        <p style="font-size:0.78rem;color:var(--text-sub);line-height:1.5;">
+                            고객이 버튼을 클릭하면 페이지 이탈 없이 모달에서 내 퍼스널컬러와 상품의 매칭 점수를 즉시 확인할 수 있습니다.
+                        </p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 1-Click Copyable Script Embed Snippet -->
+        <section id="embed" class="card">
+            <div class="b2b-snippet-bar">
+                <div>
+                    <span class="editorial-eyebrow">1-CLICK EMBED SNIPPET</span>
+                    <h2 class="section-title" style="font-family:var(--font-serif);font-size:1.35rem;margin-top:0.2rem;">
+                        상품 상세페이지 설치 코드
+                    </h2>
+                </div>
+                <button type="button" id="b2b-copy-snippet-btn" class="btn-primary b2b-copy-btn">
+                    임베드 코드 복사
+                </button>
+            </div>
+            <pre class="b2b-snippet-box" id="b2b-embed-snippet"></pre>
+            <p style="font-size:0.78rem;color:var(--text-sub);margin-top:0.75rem;">
+                Cafe24 디자인 편집기, Shopify Liquid 템플릿, 또는 자체몰 상품 상세 HTML의 구매 버튼 상단에 그대로 붙여넣기만 하면 즉시 동작합니다.
+            </p>
+        </section>
+
+        <!-- Starter vs Pro Pricing Comparison -->
+        <section id="pricing" class="card">
+            <span class="editorial-eyebrow">TRANSPARENT KRW PRICING</span>
+            <h2 class="section-title" style="font-family:var(--font-serif);font-size:1.45rem;margin-top:0.25rem;">
+                투명한 B2B 위젯 SaaS 요금제
+            </h2>
+            <p class="section-sub">약정 없이 월 단위로 시작하고, 트래픽 성장에 맞춰 언제든 플랜을 변경할 수 있습니다.</p>
+
+            <div class="b2b-pricing-grid">
+                <article class="b2b-plan-card" data-plan="starter">
+                    <span class="b2b-plan-badge">소규모 쇼핑몰 추천</span>
+                    <h3 class="b2b-plan-name">Starter</h3>
+                    <div class="b2b-plan-price">₩49,000 <span>/ 월</span></div>
+                    <div class="b2b-plan-quota">월 5,000회 위젯 매칭 포함</div>
+                    <ul class="b2b-plan-features">
+                        <li>Cafe24 / Shopify / 자체몰 1줄 스크립트 연동</li>
+                        <li>4시즌 퍼스널컬러 매칭 모달 기본 제공</li>
+                        <li>상품별 추천 시즌 &amp; CTA 문구 설정</li>
+                        <li>이메일 기술 지원</li>
+                    </ul>
+                    <button type="button" class="btn-secondary b2b-select-plan-btn" data-plan-name="Starter (₩49,000/월)" style="width:100%;">
+                        Starter 플랜 도입 문의
+                    </button>
+                </article>
+
+                <article class="b2b-plan-card is-pro" data-plan="pro">
+                    <span class="b2b-plan-badge">성장 브랜드 인기</span>
+                    <h3 class="b2b-plan-name">Pro</h3>
+                    <div class="b2b-plan-price">₩99,000 <span>/ 월</span></div>
+                    <div class="b2b-plan-quota">월 25,000회 위젯 매칭 포함</div>
+                    <ul class="b2b-plan-features">
+                        <li>Starter 플랜의 모든 기능 포함</li>
+                        <li>파트너 브랜드 컬러·로고 커스터마이징</li>
+                        <li>제휴 클릭·전환 CTR 어트리뷰션 리포트</li>
+                        <li>전담 온보딩 및 우선 기술 지원</li>
+                    </ul>
+                    <button type="button" class="btn-primary b2b-select-plan-btn" data-plan-name="Pro (₩99,000/월)">
+                        Pro 플랜 도입 문의
+                    </button>
+                </article>
+            </div>
+        </section>
+
+        <!-- Partner Onboarding Inquiry -->
+        <section id="inquiry" class="card">
+            <span class="editorial-eyebrow">SELF-SERVE ONBOARDING</span>
+            <h2 class="section-title" style="font-family:var(--font-serif);font-size:1.35rem;margin-top:0.2rem;">
+                파트너 온보딩 신청
+            </h2>
+            <p class="section-sub" style="margin-bottom:1.1rem;">
+                쇼핑몰 URL과 이메일을 남겨주시면 24시간 내에 파트너 키와 맞춤 가이드를 전달해드립니다.
+            </p>
+            <div class="b2b-studio-grid">
+                <div class="b2b-field">
+                    <label for="b2b-inquiry-email">담당자 이메일</label>
+                    <input type="text" id="b2b-inquiry-email" placeholder="partner@brand.co.kr">
+                </div>
+                <div class="b2b-field">
+                    <label for="b2b-inquiry-plan">희망 플랜</label>
+                    <select id="b2b-inquiry-plan">
+                        <option value="Starter (₩49,000/월)">Starter (₩49,000/월)</option>
+                        <option value="Pro (₩99,000/월)" selected>Pro (₩99,000/월)</option>
+                    </select>
+                </div>
+            </div>
+            <div class="b2b-field">
+                <label for="b2b-inquiry-note">쇼핑몰 플랫폼 / URL / 문의 내용</label>
+                <input type="text" id="b2b-inquiry-note" placeholder="예: Cafe24 운영 중, https://shop.example.com">
+            </div>
+            <button type="button" id="b2b-inquiry-submit" class="btn-primary" style="max-width:260px;">
+                온보딩 신청하기
+            </button>
+            <p id="b2b-inquiry-status" style="margin-top:0.75rem;font-size:0.84rem;color:var(--green);" class="hidden"></p>
+        </section>
+    </main>
+
+    <footer>
+        <div class="footer-links">
+            <a href="/">퍼스널컬러 무료 진단</a>
+            <span>|</span>
+            <a href="/api/widget/config" target="_blank" rel="noopener">Widget Config API</a>
+            <span>|</span>
+            <a href="/api/billing/pricing" target="_blank" rel="noopener">Pricing API</a>
+        </div>
+        <p>Beauty AI Analyze B2B &copy; 2026 | Rena</p>
+    </footer>
+
+    <script src="/static/js/embed_widget.js"></script>
+    <script>
+        (function () {
+            "use strict";
+            var brandInput = document.getElementById("b2b-brand-input");
+            var productInput = document.getElementById("b2b-product-input");
+            var seasonSelect = document.getElementById("b2b-season-select");
+            var ctaInput = document.getElementById("b2b-cta-input");
+            var accentInput = document.getElementById("b2b-accent-input");
+            var accentHexEl = document.getElementById("b2b-accent-hex");
+            var mountEl = document.getElementById("b2b-live-widget-mount");
+            var snippetEl = document.getElementById("b2b-embed-snippet");
+            var copyBtn = document.getElementById("b2b-copy-snippet-btn");
+            var mockBrand = document.getElementById("mock-pdp-brand");
+            var mockTitle = document.getElementById("mock-pdp-title");
+            var mockGlyph = document.getElementById("mock-thumb-glyph");
+            var statusPill = document.getElementById("widget-api-status");
+
+            function escapeAttr(val) {
+                return String(val || "")
+                    .replace(/&/g, "&amp;")
+                    .replace(/"/g, "&quot;")
+                    .replace(/</g, "&lt;")
+                    .replace(/>/g, "&gt;");
+            }
+
+            function renderPreview() {
+                var brand = (brandInput.value || "ATELIER RENA").trim();
+                var product = (productInput.value || "추천 상품").trim();
+                var season = seasonSelect.value || "spring_warm";
+                var cta = (ctaInput.value || "이 상품 나랑 어울릴까?").trim();
+                var accent = (accentInput.value || "#9D4E6C").toUpperCase();
+
+                accentHexEl.textContent = accent;
+                mockBrand.textContent = brand;
+                mockTitle.textContent = product;
+                mockGlyph.textContent = (brand.charAt(0) || "B").toUpperCase();
+
+                var origin = (window.location && window.location.origin && window.location.origin !== "null")
+                    ? window.location.origin
+                    : "https://beauty-ai-analyze.onrender.com";
+
+                if (window.BeautyAIWidget && typeof window.BeautyAIWidget.mount === "function") {
+                    window.BeautyAIWidget.mount(mountEl, {
+                        season: season,
+                        product: product,
+                        cta: cta,
+                        brand: brand,
+                        accent: accent,
+                        analyzeUrl: origin + "/"
+                    });
+                }
+
+                var snippet =
+                    '<script src="' + origin + '/static/js/embed_widget.js"\n' +
+                    '        data-brand="' + escapeAttr(brand) + '"\n' +
+                    '        data-product="' + escapeAttr(product) + '"\n' +
+                    '        data-season="' + escapeAttr(season) + '"\n' +
+                    '        data-cta="' + escapeAttr(cta) + '"\n' +
+                    '        data-accent="' + escapeAttr(accent) + '"><\/script>';
+                snippetEl.textContent = snippet;
+            }
+
+            [brandInput, productInput, seasonSelect, ctaInput, accentInput].forEach(function (el) {
+                el.addEventListener("input", renderPreview);
+                el.addEventListener("change", renderPreview);
+            });
+
+            document.querySelectorAll("[data-accent-preset]").forEach(function (btn) {
+                btn.addEventListener("click", function () {
+                    accentInput.value = btn.getAttribute("data-accent-preset");
+                    renderPreview();
+                });
+            });
+
+            copyBtn.addEventListener("click", function () {
+                var text = snippetEl.textContent || "";
+                if (navigator.clipboard && navigator.clipboard.writeText) {
+                    navigator.clipboard.writeText(text).then(function () {
+                        copyBtn.textContent = "복사 완료!";
+                        setTimeout(function () { copyBtn.textContent = "임베드 코드 복사"; }, 1600);
+                    });
+                }
+            });
+
+            document.querySelectorAll(".b2b-select-plan-btn").forEach(function (btn) {
+                btn.addEventListener("click", function () {
+                    var planName = btn.getAttribute("data-plan-name");
+                    var planSel = document.getElementById("b2b-inquiry-plan");
+                    if (planSel && planName) planSel.value = planName;
+                    var inquiryEl = document.getElementById("inquiry");
+                    if (inquiryEl && inquiryEl.scrollIntoView) {
+                        inquiryEl.scrollIntoView({ behavior: "smooth" });
+                    }
+                });
+            });
+
+            var submitBtn = document.getElementById("b2b-inquiry-submit");
+            var inquiryStatus = document.getElementById("b2b-inquiry-status");
+            if (submitBtn) {
+                submitBtn.addEventListener("click", function () {
+                    var email = (document.getElementById("b2b-inquiry-email").value || "").trim();
+                    var plan = (document.getElementById("b2b-inquiry-plan").value || "").trim();
+                    var note = (document.getElementById("b2b-inquiry-note").value || "").trim();
+                    if (!email || !note) {
+                        inquiryStatus.textContent = "이메일과 쇼핑몰 정보를 모두 입력해주세요.";
+                        inquiryStatus.style.color = "var(--red)";
+                        inquiryStatus.classList.remove("hidden");
+                        return;
+                    }
+                    submitBtn.disabled = true;
+                    fetch("/api/contact", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({
+                            email: email,
+                            type: "B2B 위젯 온보딩",
+                            subject: "B2B " + plan,
+                            content: "[" + plan + "] " + note
+                        })
+                    })
+                        .then(function () {
+                            inquiryStatus.textContent = "온보딩 신청이 접수되었습니다. 영업일 기준 24시간 내에 회신드릴게요.";
+                            inquiryStatus.style.color = "var(--green)";
+                            inquiryStatus.classList.remove("hidden");
+                        })
+                        .catch(function () {
+                            inquiryStatus.textContent = "접수 중 오류가 발생했습니다. 잠시 후 다시 시도해주세요.";
+                            inquiryStatus.style.color = "var(--red)";
+                            inquiryStatus.classList.remove("hidden");
+                        })
+                        .finally(function () {
+                            submitBtn.disabled = false;
+                        });
+                });
+            }
+
+            fetch("/api/widget/config")
+                .then(function (r) { return r.json(); })
+                .then(function (cfg) {
+                    if (cfg && cfg.version && statusPill) {
+                        statusPill.textContent = "● Widget API v" + cfg.version + " 정상 연동 중";
+                    }
+                })
+                .catch(function () {});
+
+            renderPreview();
+        })();
+    </script>
+</body>
+</html>

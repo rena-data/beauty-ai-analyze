@@ -209,15 +209,24 @@ function hexToChip(text) {
     );
 }
 
-// ─── Product Click Tracking (Supabase + GA4) ───
-function trackClick(brand, name, category, price) {
+// ─── Product Click Tracking (Supabase + Affiliate CTR + GA4) ───
+function detectStoreFromUrl(url) {
+    const raw = String(url || "").toLowerCase();
+    if (raw.includes("oliveyoung.co.kr")) return "oliveyoung";
+    if (raw.includes("musinsa.com")) return "musinsa";
+    if (raw.includes("coupang.com")) return "coupang";
+    return "";
+}
+
+function trackClick(brand, name, category, price, buyUrl, productId) {
     const r = analysisResult;
     const season = r?.season_type || "";
+    const gender = (document.getElementById("prof-gender") || {}).value || "";
     gEvent("product_click", {
         brand, product: name, category,
         price: price || 0,
         season_type: season,
-        gender: (document.getElementById("prof-gender") || {}).value || "",
+        gender,
     });
     if (!r) return;
     fetch("/api/track-click", {
@@ -226,8 +235,25 @@ function trackClick(brand, name, category, price) {
         body: JSON.stringify({
             analysis_id: r?.share_id || r?.id || null,
             season_type: season,
-            gender: (document.getElementById("prof-gender") || {}).value || "",
+            gender,
             brand, name, category,
+        }),
+    }).catch(() => {});
+
+    const store = detectStoreFromUrl(buyUrl) || (["lip", "eye", "cheek", "base"].includes(category) ? "oliveyoung" : "musinsa");
+    const pid = productId || `${season || "pc"}_${category || "item"}_${brand || "brand"}_${name || "name"}`.slice(0, 120);
+    fetch("/api/affiliate/click", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+            store,
+            product_id: pid,
+            season_type: season,
+            analysis_id: r?.share_id || r?.id || null,
+            brand,
+            name,
+            category,
+            gender,
         }),
     }).catch(() => {});
 }
@@ -1131,10 +1157,14 @@ function renderTab(tab) {
             const BW = window.BeautyWardrobe;
             el.innerHTML = `
                 ${BP.renderStoryTemplatePicker(r, uploadedImageDataUrl, s)}
+                ${typeof BP.renderPremiumStyleBookCard === "function" ? `<div style="margin-top:1.25rem;">${BP.renderPremiumStyleBookCard(r, s)}</div>` : ""}
                 <div style="margin-top:1.25rem;">${renderFashionMatch(r)}</div>
                 ${BW ? `<div id="wardrobe-slot" style="margin-top:1.25rem;">${BW.renderWardrobePanel(r, s)}</div>` : ""}
             `;
             BP.initStoryTemplatePicker(el, r, uploadedImageDataUrl, s);
+            if (typeof BP.initPremiumStyleBook === "function") {
+                BP.initPremiumStyleBook(el, r, s);
+            }
             initFashionMatchUpload();
             if (BW) {
                 const wardrobeSlot = el.querySelector("#wardrobe-slot") || el;

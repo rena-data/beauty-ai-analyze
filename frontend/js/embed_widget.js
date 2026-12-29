@@ -143,12 +143,14 @@
         var seasonInfo = SEASON_PRESETS[seasonKey];
         var cta = String(opts.cta || DEFAULT_CTA).trim() || DEFAULT_CTA;
         var productName = String(opts.product || "추천 상품").trim();
+        var accentColor = opts.accent ? sanitizeHex(opts.accent, seasonInfo.accent) : sanitizeHex(seasonInfo.accent);
+        var tagStyle = opts.accent ? ' style="color:' + escapeHtml(accentColor) + ';"' : "";
 
         return (
             '<div class="bai-widget-inline" data-bai-widget>' +
                 '<button type="button" class="bai-widget-trigger" data-bai-open aria-haspopup="dialog">' +
-                    '<span class="bai-widget-dot" style="background:' + escapeHtml(sanitizeHex(seasonInfo.accent)) + ';"></span>' +
-                    '<span class="bai-widget-season-tag">' + escapeHtml(seasonInfo.name) + " 추천</span>" +
+                    '<span class="bai-widget-dot" style="background:' + escapeHtml(accentColor) + ';"></span>' +
+                    '<span class="bai-widget-season-tag"' + tagStyle + ">" + escapeHtml(seasonInfo.name) + " 추천</span>" +
                     '<span class="bai-widget-cta">' + escapeHtml(cta) + "</span>" +
                     '<span class="bai-widget-arrow" aria-hidden="true">↗</span>' +
                 "</button>" +
@@ -163,6 +165,9 @@
         var userSeason = normalizeSeason(selectedUserSeason || productSeason);
         var pInfo = SEASON_PRESETS[productSeason];
         var productName = String(opts.product || "선택한 상품").trim();
+        var brandName = String(opts.brand || "").trim();
+        var eyebrowText = brandName ? brandName.toUpperCase() + " × BEAUTY AI" : "BEAUTY AI · PERSONAL COLOR MATCH";
+        var ctaAccent = opts.accent ? sanitizeHex(opts.accent, "#9D4E6C") : "#9D4E6C";
         var analyzeUrl = sanitizeHttpUrl(opts.analyzeUrl, DEFAULT_ANALYZE_URL);
         var match = evaluateMatch(productSeason, userSeason);
 
@@ -196,7 +201,7 @@
                 '<div class="bai-modal-card">' +
                     '<div class="bai-modal-head">' +
                         '<div>' +
-                            '<div class="bai-modal-eyebrow">BEAUTY AI · PERSONAL COLOR MATCH</div>' +
+                            '<div class="bai-modal-eyebrow">' + escapeHtml(eyebrowText) + "</div>" +
                             '<h4 class="bai-modal-title">' + escapeHtml(productName) + "</h4>" +
                         "</div>" +
                         '<button type="button" class="bai-modal-close" data-bai-close aria-label="닫기">&times;</button>' +
@@ -217,7 +222,7 @@
                         '<p class="bai-modal-summary">' + escapeHtml(match.summary) + "</p>" +
                     "</div>" +
                     '<div class="bai-modal-swatches">' + swatchesHtml + "</div>" +
-                    '<a class="bai-modal-cta-link" href="' + escapeHtml(analyzeUrl) + '" target="_blank" rel="noopener noreferrer">' +
+                    '<a class="bai-modal-cta-link" style="background:' + escapeHtml(ctaAccent) + ';" href="' + escapeHtml(analyzeUrl) + '" target="_blank" rel="noopener noreferrer">' +
                         "내 퍼스널컬러 무료 AI 진단받기 ↗" +
                     "</a>" +
                 "</div>" +
@@ -324,6 +329,8 @@
         var season = scriptEl.getAttribute("data-season") || "spring_warm";
         var product = scriptEl.getAttribute("data-product") || "추천 상품";
         var cta = scriptEl.getAttribute("data-cta") || DEFAULT_CTA;
+        var brand = scriptEl.getAttribute("data-brand") || "";
+        var accent = scriptEl.getAttribute("data-accent") || "";
         var apiBase = scriptEl.getAttribute("data-api-base") || "";
         var targetSelector = scriptEl.getAttribute("data-target") || "";
 
@@ -340,6 +347,8 @@
             season: season,
             product: product,
             cta: cta,
+            brand: brand,
+            accent: accent,
             analyzeUrl: analyzeUrl,
         });
     }
