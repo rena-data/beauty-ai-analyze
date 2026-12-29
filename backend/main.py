@@ -79,6 +79,12 @@ from utils.supabase_client import (  # noqa: E402
     upload_report_image,
 )
 from utils.supabase_client import is_configured as supabase_is_configured  # noqa: E402
+from utils.virtual_fitting import (  # noqa: E402
+    evaluate_virtual_fitting,
+    get_presets_payload,
+    recommend_body_preset,
+    run_virtual_tryon,
+)
 
 logger = get_logger("beauty_ai.api")
 
@@ -724,6 +730,101 @@ async def api_stylebook_unlock(
         },
     )
     return result
+
+
+def _parse_optional_float(value: Any, field_name: str, lo: float, hi: float) -> float | None:
+    if value is None or value == "":
+        return None
+    try:
+        num = float(value)
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(status_code=400, detail=f"{field_name}는 숫자여야 합니다.") from exc
+    if not (lo <= num <= hi):
+        raise HTTPException(
+            status_code=400,
+            detail=f"{field_name}는 {int(lo)}~{int(hi)} 범위여야 합니다.",
+        )
+    return num
+
+
+@app.get("/api/fitting/presets")
+async def api_fitting_presets() -> dict[str, Any]:
+    """7종 3D 프리셋 바디 마네킹 및 한국형 골격 체형 가이드(스트레이트·웨이브·내추럴) 조회."""
+    return get_presets_payload()
+
+
+@app.post("/api/fitting/quick-diagnose")
+async def api_fitting_quick_diagnose(
+    request: Request,
+    data: dict[str, Any],
+) -> dict[str, Any]:
+    """3문항 10초 퀵 골격 진단 → 가장 유사한 3D 프리셋 바디 추천."""
+    _check_rate_limit(request, "fitting-quick-diagnose", max_requests=40, window_seconds=60)
+    height_cm = _parse_optional_float(data.get("height_cm"), "height_cm", 130.0, 220.0)
+    weight_kg = _parse_optional_float(data.get("weight_kg"), "weight_kg", 30.0, 160.0)
+    try:
+        return recommend_body_preset(
+            shoulder=str(data.get("shoulder") or ""),
+            waist=str(data.get("waist") or ""),
+            bone_structure=str(data.get("bone_structure") or ""),
+            gender=str(data.get("gender") or "female"),
+            height_cm=height_cm,
+            weight_kg=weight_kg,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/api/fitting/evaluate")
+async def api_fitting_evaluate(
+    request: Request,
+    data: dict[str, Any],
+) -> dict[str, Any]:
+    """퍼스널컬러 + 골격 핏 2축 가상 피팅 스코어 및 추천 사이즈 산출."""
+    _check_rate_limit(request, "fitting-evaluate", max_requests=60, window_seconds=60)
+    height_cm = _parse_optional_float(data.get("height_cm"), "height_cm", 130.0, 220.0)
+    weight_kg = _parse_optional_float(data.get("weight_kg"), "weight_kg", 30.0, 160.0)
+    try:
+        return evaluate_virtual_fitting(
+            preset_id=str(data.get("preset_id") or ""),
+            season=str(data.get("season") or ""),
+            garment_category=str(data.get("garment_category") or "top"),
+            garment_color_hex=str(data.get("garment_color_hex") or "#E8836B"),
+            fit_style=str(data.get("fit_style") or "regular"),
+            length_style=str(data.get("length_style") or "regular"),
+            neckline=str(data.get("neckline") or "vneck"),
+            height_cm=height_cm,
+            weight_kg=weight_kg,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/api/fitting/virtual-tryon")
+async def api_fitting_virtual_tryon(
+    request: Request,
+    data: dict[str, Any],
+) -> dict[str, Any]:
+    """Stage 2 외부 VTON 어댑터 (환경변수 미설정 시 Stage 1 프리뷰 + Pro 업셀 메타 안전 폴백)."""
+    _check_rate_limit(request, "fitting-virtual-tryon", max_requests=20, window_seconds=60)
+    height_cm = _parse_optional_float(data.get("height_cm"), "height_cm", 130.0, 220.0)
+    weight_kg = _parse_optional_float(data.get("weight_kg"), "weight_kg", 30.0, 160.0)
+    try:
+        return await run_virtual_tryon(
+            preset_id=str(data.get("preset_id") or ""),
+            season=str(data.get("season") or ""),
+            garment_category=str(data.get("garment_category") or "top"),
+            garment_color_hex=str(data.get("garment_color_hex") or "#E8836B"),
+            fit_style=str(data.get("fit_style") or "regular"),
+            length_style=str(data.get("length_style") or "regular"),
+            neckline=str(data.get("neckline") or "vneck"),
+            garment_image_url=str(data.get("garment_image_url") or ""),
+            coupon_code=str(data.get("coupon_code") or ""),
+            height_cm=height_cm,
+            weight_kg=weight_kg,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @app.get("/api/quiz")
